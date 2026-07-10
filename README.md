@@ -1,5 +1,11 @@
 # Unity Mesh Fracture
 
+[![Unity](https://img.shields.io/badge/Unity-6000.0%2B-black?logo=unity&logoColor=white)](https://unity.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Live demo](https://img.shields.io/badge/demo-live-22C55E)](https://sinanata.github.io/unity-mesh-fracture/)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![Stars](https://img.shields.io/github/stars/sinanata/unity-mesh-fracture?logo=github)](https://github.com/sinanata/unity-mesh-fracture/stargazers)
+
 Drop-in **Voronoi mesh fracturing for Unity URP**. Pure-C# fragmentation, watertight fragments with separate exterior + cap submeshes, optional Unity-physics bouncing, alpha-fade dissolve — and a pre-bake cache (with cooked convex hulls) so the expensive Voronoi step happens at load time, not at the moment of impact. Open-sourced as part of a small giving-back set of Unity tools — alongside the [UI Toolkit design system](https://github.com/sinanata/unity-ui-document-design-system), the [3D-to-sprite baker](https://github.com/sinanata/unity-3d-to-sprite-baker), the [prefab-thumbnail renderer](https://github.com/sinanata/unity-prefab-thumbnail-renderer), and the [cross-platform build orchestrator](https://github.com/sinanata/unity-cross-platform-local-build-orchestrator).
 
 <blockquote>
@@ -7,7 +13,23 @@ Drop-in **Voronoi mesh fracturing for Unity URP**. Pure-C# fragmentation, watert
 Built for and battle-tested in <strong><a href="https://leapoflegends.com">Leap of Legends</a></strong>, a cross-platform multiplayer game now live with full cross-play across Steam, iOS, and Android. Every character that explodes in the game uses this fracturing pipeline. Play now on <a href="https://store.steampowered.com/app/2269500/">Steam</a>, the <a href="https://apps.apple.com/us/app/leap-of-legends/id6761757484">App Store</a>, and <a href="https://play.google.com/store/apps/details?id=com.exceptionly.leapoflegends">Google Play</a>.
 </blockquote>
 
+> **Using an AI coding assistant?** This repo ships an [`AGENTS.md`](AGENTS.md) and an [`llms.txt`](llms.txt) so Copilot, Cursor, Codex, and Claude Code call `MeshFragmenter` / `FragmentCache` / `FractureBurst` correctly instead of guessing.
+
 ---
+
+## Contents
+
+- [Demo](#demo)
+- [Why this exists](#why-this-exists)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Architecture](#architecture)
+- [What makes this robust](#what-makes-this-robust)
+- [When NOT to use this](#when-not-to-use-this)
+- [Contributing](#contributing)
+- [Credits & support](#credits--support)
+- [Licence](#licence)
 
 ```
 MeshFragmenter.Fragment(mesh, count, center) →  FragmentResult[]   pure C#, zero deps

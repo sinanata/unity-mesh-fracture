@@ -1,0 +1,34 @@
+name: Feature or improvement request
+description: Suggest a simulation mode, pipeline path, editor tool, or improvement.
+title: "[Request]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What are you requesting?
+      options:
+        - Render-pipeline support (HDRP / Built-in)
+        - New simulation or dissolve behaviour
+        - Editor tool (bake fragments to assets)
+        - Performance / mobile
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What and why
+      description: Describe the behaviour and the use case it serves.
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: Proposed API (optional)
+      description: Sketch the call shape — a method signature, or the fields you'd set on `FractureBurst`.
+      render: csharp
+  - type: markdown
+    attributes:
+      value: |
+        New runtime code lives in the `MeshFracture` namespace and must keep both demos working. See [CONTRIBUTING.md](https://github.com/sinanata/unity-mesh-fracture/blob/main/CONTRIBUTING.md).

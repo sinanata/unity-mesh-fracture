@@ -1,0 +1,60 @@
+name: Bug report
+description: A fracture renders or behaves incorrectly.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. If you can, reproduce it in a demo first (open `Assets/Demo/Scenes/MeshFractureDemo.unity` and press Play, or drop the `MeshFractureDemo.cs` script on a Cube) and attach a short clip or screenshot of the broken burst.
+  - type: input
+    id: unity-version
+    attributes:
+      label: Unity version
+      description: Unity 6 mesh / URP APIs shift across 6000.x patch releases.
+      placeholder: "6000.3.8f1"
+    validations:
+      required: true
+  - type: dropdown
+    id: pipeline
+    attributes:
+      label: Render pipeline
+      options:
+        - URP
+        - HDRP
+        - Built-in
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options:
+        - MeshFragmenter (fragmentation / watertightness)
+        - FragmentCache (pre-bake / cooked hulls / lookup)
+        - FractureBurst (CPU sim / physics / dissolve / trails)
+        - Materials / rendering
+        - Demo / build
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw versus what you expected — e.g. fragments show through, wrong scale, black on WebGL, a spike on impact.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: Steps, the source mesh, the fragment count, and whether `UseUnityPhysics` is on. A minimal script helps.
+      render: csharp
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: The source mesh is Read/Write-enabled in its import settings.
+        - label: Fragment materials are transparent (URP/Lit, ZWrite on) if this is a rendering issue.
+        - label: I reproduced this in a demo, or attached a minimal repro.

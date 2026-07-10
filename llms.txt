@@ -1,0 +1,27 @@
+# Unity Mesh Fracture
+
+> Drop-in Voronoi mesh fracturing for Unity 6 + URP. Pure-C# fragmentation (zero dependencies beyond UnityEngine), watertight two-submesh fragments with cooked convex hulls, optional Unity-physics bouncing, and an alpha-fade dissolve — with a load-time pre-bake cache so the O(n²) Voronoi step happens on a loading screen, not at the moment of impact. Namespace `MeshFracture`, MIT licensed. Battle-tested in the shipping cross-platform game Leap of Legends.
+
+Needs Unity 6 (6000.x or newer) and URP. The C# is pipeline-agnostic; only the runtime material setup is URP-specific. "Burst" in this repo is the `FractureBurst` explosion component, not Unity's Burst compiler — the runtime is single-threaded managed C# with no Jobs / Collections / Mathematics dependency. Bake at load with `FragmentCache.RequestPreBake`, look up at impact with `FragmentCache.TryGet`, spawn a `FractureBurst`.
+
+## Documentation
+- [README](https://github.com/sinanata/unity-mesh-fracture/blob/main/README.md): what it is, install, quick start, architecture, the material recipe, and when not to use it.
+- [Agent guide (AGENTS.md)](https://github.com/sinanata/unity-mesh-fracture/blob/main/AGENTS.md): golden rules and API map for AI coding agents.
+- [Contributing](https://github.com/sinanata/unity-mesh-fracture/blob/main/CONTRIBUTING.md): ground rules and the pull-request checklist.
+- [Changelog](https://github.com/sinanata/unity-mesh-fracture/blob/main/CHANGELOG.md): version history in Keep a Changelog format.
+
+## Source of truth (read these to call the API correctly)
+- [MeshFragmenter.cs](https://github.com/sinanata/unity-mesh-fracture/blob/main/Assets/MeshFracture/Runtime/MeshFragmenter.cs): the pure-C# Voronoi fracturer — `Fragment(mesh, count, center)` and `BakeSkinnedMesh(smr)`.
+- [FragmentCache.cs](https://github.com/sinanata/unity-mesh-fracture/blob/main/Assets/MeshFracture/Runtime/FragmentCache.cs): async pre-bake, cooked convex hulls, `TryGet` lookup, and the `CachedData` struct.
+- [FractureBurst.cs](https://github.com/sinanata/unity-mesh-fracture/blob/main/Assets/MeshFracture/Runtime/FractureBurst.cs): the burst MonoBehaviour — `Initialize(...)`, CPU-sim vs Unity-physics, dissolve, trails.
+- [MeshFractureDemo.cs](https://github.com/sinanata/unity-mesh-fracture/blob/main/Assets/MeshFracture/Demo/MeshFractureDemo.cs): the minimal drop-on-a-cube example, showing the full pipeline.
+- [MaterialFactory.cs](https://github.com/sinanata/unity-mesh-fracture/blob/main/Assets/Demo/Runtime/MaterialFactory.cs): `ConfigureFractureTransparent` — the exact transparent + Cull Off + ZWrite-on URP/Lit recipe.
+
+## Live demo
+- [Interactive WebGL preview](https://sinanata.github.io/unity-mesh-fracture/): eight pedestals, click any object to fracture it, orbit with right-mouse, retune the fragment count.
+
+## Sibling tools
+- [Unity UI Toolkit Design System](https://github.com/sinanata/unity-ui-document-design-system), the [3D-to-sprite baker](https://github.com/sinanata/unity-3d-to-sprite-baker), the [prefab-thumbnail renderer](https://github.com/sinanata/unity-prefab-thumbnail-renderer), and the [cross-platform build orchestrator](https://github.com/sinanata/unity-cross-platform-local-build-orchestrator).
+
+## Optional
+- [Leap of Legends](https://leapoflegends.com): the shipping cross-platform game this fracturer was built for and is battle-tested in.

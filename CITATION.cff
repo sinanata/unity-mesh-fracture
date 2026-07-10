@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this mesh fracturer, please star the repo and, where relevant, cite it as below."
+title: "Unity Mesh Fracture"
+abstract: >-
+  A drop-in Voronoi mesh fracturer for Unity 6 and URP: pure-C# fragmentation
+  with zero dependencies beyond UnityEngine, watertight two-submesh fragments
+  with cooked convex hulls, optional Unity-physics bouncing, and an alpha-fade
+  dissolve, plus a load-time pre-bake cache so the Voronoi step happens on a
+  loading screen rather than at the moment of impact. Battle-tested in the
+  shipping cross-platform game Leap of Legends.
+type: software
+authors:
+  - given-names: Sinan
+    family-names: Ata
+    website: "https://x.com/sinanata"
+repository-code: "https://github.com/sinanata/unity-mesh-fracture"
+url: "https://sinanata.github.io/unity-mesh-fracture/"
+license: MIT
+version: "0.1.0"
+date-released: "2026-05-02"
+keywords:
+  - unity
+  - unity6
+  - urp
+  - mesh-fracture
+  - destruction
+  - voronoi
+  - fragmentation
+  - procedural-mesh
+  - game-development
+  - visual-effects

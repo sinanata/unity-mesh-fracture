@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Live WebGL preview
+    url: https://sinanata.github.io/unity-mesh-fracture/
+    about: Click any object to fracture it before filing — reproduce your case here first.
+  - name: Contributing guide
+    url: https://github.com/sinanata/unity-mesh-fracture/blob/main/CONTRIBUTING.md
+    about: Ground rules and the pull-request checklist.
