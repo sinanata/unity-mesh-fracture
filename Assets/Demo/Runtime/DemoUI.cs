@@ -11,7 +11,7 @@ namespace MeshFractureDemo
     /// UI Toolkit overlay for the demo. Layout is authored in UXML
     /// (Assets/Demo/Resources/UI/DemoUI.uxml) and styled with the ds-*
     /// design system stylesheet that lives in the
-    /// <c>unity-ui-document-design-system</c> submodule, junctioned into
+    /// <c>unity-ui-toolkit-design-system</c> submodule, junctioned into
     /// <c>Assets/DesignSystem</c>. This file binds runtime data + callbacks
     /// to the named elements and toggles the <c>.mobile</c> class for the
     /// responsive flip — no inline styling.

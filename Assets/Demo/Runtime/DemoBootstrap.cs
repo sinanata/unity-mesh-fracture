@@ -15,7 +15,7 @@ namespace MeshFractureDemo
     /// Drop on an empty GameObject in <c>MeshFractureDemo.unity</c>; everything
     /// else is built at runtime from prefabs and Resources.
     ///
-    /// Mirrors the unity-ui-document-design-system pattern: hand-authored scene
+    /// Mirrors the unity-ui-toolkit-design-system pattern: hand-authored scene
     /// stays trivially small (one component reference, no GUID minefield) and
     /// the rest is C# so refactors don't rot scene YAML.
     /// </summary>

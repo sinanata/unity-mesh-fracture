@@ -9,7 +9,7 @@ namespace MeshFractureDemo.BuildTools
     /// <summary>
     /// Unity batchmode entry point for the WebGL demo build. Paired with
     /// <c>Tools/Build/Build-Demo.ps1</c>. The flow is intentionally close to
-    /// the unity-ui-document-design-system orchestrator so contributors who
+    /// the unity-ui-toolkit-design-system orchestrator so contributors who
     /// know one know both:
     ///   1. Read CLI flags from <see cref="Environment.GetCommandLineArgs"/>.
     ///   2. Re-assert critical PlayerSettings (compression, decompression

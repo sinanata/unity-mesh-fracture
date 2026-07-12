@@ -6,7 +6,7 @@
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Stars](https://img.shields.io/github/stars/sinanata/unity-mesh-fracture?logo=github)](https://github.com/sinanata/unity-mesh-fracture/stargazers)
 
-Drop-in **Voronoi mesh fracturing for Unity URP**. Pure-C# fragmentation, watertight fragments with separate exterior + cap submeshes, optional Unity-physics bouncing, alpha-fade dissolve — and a pre-bake cache (with cooked convex hulls) so the expensive Voronoi step happens at load time, not at the moment of impact. Open-sourced as part of a small giving-back set of Unity tools — alongside the [UI Toolkit design system](https://github.com/sinanata/unity-ui-document-design-system), the [3D-to-sprite baker](https://github.com/sinanata/unity-3d-to-sprite-baker), the [prefab-thumbnail renderer](https://github.com/sinanata/unity-prefab-thumbnail-renderer), and the [cross-platform build orchestrator](https://github.com/sinanata/unity-cross-platform-local-build-orchestrator).
+Drop-in **Voronoi mesh fracturing for Unity URP**. Pure-C# fragmentation, watertight fragments with separate exterior + cap submeshes, optional Unity-physics bouncing, alpha-fade dissolve — and a pre-bake cache (with cooked convex hulls) so the expensive Voronoi step happens at load time, not at the moment of impact. Open-sourced as part of a small giving-back set of Unity tools — alongside the [UI Toolkit design system](https://github.com/sinanata/unity-ui-toolkit-design-system), the [3D-to-sprite baker](https://github.com/sinanata/unity-3d-to-sprite-baker), the [prefab-thumbnail renderer](https://github.com/sinanata/unity-prefab-thumbnail-renderer), and the [cross-platform build orchestrator](https://github.com/sinanata/unity-cross-platform-local-build-orchestrator).
 
 <blockquote>
 <a href="https://store.steampowered.com/app/2269500/"><img src="docs/leap-of-legends-icon.png" align="left" width="70" height="70" alt="Leap of Legends"></a>
@@ -51,7 +51,7 @@ The repo is a complete Unity project — clone, open in Unity 6, press Play. The
 - 2 primitives (cube, sphere) and 5 [Kenney pirate-kit](https://kenney.nl/assets/pirate-kit) props (barrel, crate, chest, cannon, rocks) for the static-mesh path.
 - 1 [Kenney character](https://kenney.nl/assets/animated-characters-1) for the **`SkinnedMeshRenderer.BakeMesh`** path — fragments match whatever pose the animator was in at the moment of impact.
 - **4 sprite destructibles** — Kenney AC2 characters (skater m/f, criminal, cyborg) baked at scene start through the [`unity-3d-to-sprite-baker`](https://github.com/sinanata/unity-3d-to-sprite-baker) submodule and rendered as thin-card meshes. Click any of them to fracture the sprite-card into 2D pieces; each fragment carries a slice of the original atlas UVs, so the burst plays as a sprite shattering rather than 3D fragments. Demonstrates the joint pipeline — same destruction code path as the 3D objects, but the visual is a baked sprite atlas.
-- A UI Toolkit overlay (fragment-count slider, explosion-force slider, trails toggle, fracture-all / restore-all buttons, hotkey legend) authored against the [Unity UI Toolkit Design System](https://github.com/sinanata/unity-ui-document-design-system) — same dark token palette, same `.ds-btn` / `.ds-slider` / `.ds-toast` components used in [Leap of Legends](https://leapoflegends.com).
+- A UI Toolkit overlay (fragment-count slider, explosion-force slider, trails toggle, fracture-all / restore-all buttons, hotkey legend) authored against the [Unity UI Toolkit Design System](https://github.com/sinanata/unity-ui-toolkit-design-system) — same dark token palette, same `.ds-btn` / `.ds-slider` / `.ds-toast` components used in [Leap of Legends](https://leapoflegends.com).
 
 ### Cloning this demo project
 
@@ -66,13 +66,13 @@ Then create the per-clone links from `Assets/` to the vendored copies:
 
 ```powershell
 # Windows — directory junctions (no admin / Developer Mode required)
-cmd /c mklink /J Assets\DesignSystem Vendor\unity-ui-document-design-system\Assets\DesignSystem
+cmd /c mklink /J Assets\DesignSystem Vendor\unity-ui-toolkit-design-system\Assets\DesignSystem
 cmd /c mklink /J Assets\SpriteBaker  Vendor\unity-3d-to-sprite-baker\Assets\SpriteBaker
 ```
 
 ```bash
 # macOS / Linux — symbolic links
-ln -s ../Vendor/unity-ui-document-design-system/Assets/DesignSystem Assets/DesignSystem
+ln -s ../Vendor/unity-ui-toolkit-design-system/Assets/DesignSystem Assets/DesignSystem
 ln -s ../Vendor/unity-3d-to-sprite-baker/Assets/SpriteBaker         Assets/SpriteBaker
 ```
 
