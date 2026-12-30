@@ -1,6 +1,7 @@
 # Unity Mesh Fracture
 
 [![Unity](https://img.shields.io/badge/Unity-6000.0%2B-black?logo=unity&logoColor=white)](https://unity.com)
+[![By Exceptionly](https://img.shields.io/badge/by-Exceptionly-FF2A17)](https://exceptionly.com/open-source/unity-mesh-fracture/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Live demo](https://img.shields.io/badge/demo-live-22C55E)](https://sinanata.github.io/unity-mesh-fracture/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
@@ -9,8 +10,8 @@
 Drop-in **Voronoi mesh fracturing for Unity URP**. Pure-C# fragmentation, watertight fragments with separate exterior + cap submeshes, optional Unity-physics bouncing, alpha-fade dissolve — and a pre-bake cache (with cooked convex hulls) so the expensive Voronoi step happens at load time, not at the moment of impact. Open-sourced as part of a small giving-back set of Unity tools — alongside the [UI Toolkit design system](https://github.com/sinanata/unity-ui-toolkit-design-system), the [3D-to-sprite baker](https://github.com/sinanata/unity-3d-to-sprite-baker), the [prefab-thumbnail renderer](https://github.com/sinanata/unity-prefab-thumbnail-renderer), and the [cross-platform build orchestrator](https://github.com/sinanata/unity-cross-platform-local-build-orchestrator).
 
 <blockquote>
-<a href="https://store.steampowered.com/app/2269500/"><img src="docs/leap-of-legends-icon.png" align="left" width="70" height="70" alt="Leap of Legends"></a>
-Built for and battle-tested in <strong><a href="https://leapoflegends.com">Leap of Legends</a></strong>, a cross-platform multiplayer game now live with full cross-play across Steam, iOS, and Android. Every character that explodes in the game uses this fracturing pipeline. Play now on <a href="https://store.steampowered.com/app/2269500/">Steam</a>, the <a href="https://apps.apple.com/us/app/leap-of-legends/id6761757484">App Store</a>, and <a href="https://play.google.com/store/apps/details?id=com.exceptionly.leapoflegends">Google Play</a>.
+<a href="https://exceptionly.com/open-source/unity-mesh-fracture/"><img src="docs/exceptionly.png" align="left" width="70" height="70" hspace="12" alt="Exceptionly"></a>
+Made by <strong><a href="https://exceptionly.com/">Exceptionly</a></strong>, an indie game studio, for its own games. Every character that explodes in <strong><a href="https://leapoflegends.com/">Leap of Legends</a></strong> (free, with cross-play on <a href="https://store.steampowered.com/app/2269500/">Steam</a>, the <a href="https://apps.apple.com/us/app/leap-of-legends/id6761757484">App Store</a> and <a href="https://play.google.com/store/apps/details?id=com.exceptionly.leapoflegends">Google Play</a>) uses this pipeline. What it does, what it doesn't and the demo, on one page: <a href="https://exceptionly.com/open-source/unity-mesh-fracture/">exceptionly.com/open-source</a>.
 </blockquote>
 
 > **Using an AI coding assistant?** This repo ships an [`AGENTS.md`](AGENTS.md) and an [`llms.txt`](llms.txt) so Copilot, Cursor, Codex, and Claude Code call `MeshFragmenter` / `FragmentCache` / `FractureBurst` correctly instead of guessing.
@@ -374,11 +375,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the PR checklist.
 
 ## Credits & support
 
-Made for **[Leap of Legends](https://leapoflegends.com)**, a cross-platform physics-heavy multiplayer game now live with cross-play on Steam, iOS, Android, and Mac. If this saved you time:
+Made by **[Exceptionly](https://exceptionly.com/)** and [Sinan Ata](https://sinanata.com/). We make games, and we [find game developers and AI engineers](https://exceptionly.com/talent/) for other teams. If this saved you time:
 
 - ⭐ Star the repo
-- 🎮 Play Leap of Legends: [Steam](https://store.steampowered.com/app/2269500/) · [App Store](https://apps.apple.com/us/app/leap-of-legends/id6761757484) · [Google Play](https://play.google.com/store/apps/details?id=com.exceptionly.leapoflegends)
+- 🎮 Play [Leap of Legends](https://leapoflegends.com/), free: [Steam](https://store.steampowered.com/app/2269500/) · [App Store](https://apps.apple.com/us/app/leap-of-legends/id6761757484) · [Google Play](https://play.google.com/store/apps/details?id=com.exceptionly.leapoflegends)
+- 🛰️ Or [Geometry TD](https://geometrytd.com/), tower defense on a starship you fly yourself: [Steam](https://store.steampowered.com/app/2451080/)
 - 🐦 Shout out [@sinanata](https://x.com/sinanata)
+
+Coming next: [City'n Stuff](https://cityandstuff.com/), a crime town in Unreal, and [How They Built the Great Wall](https://exceptionly.com/games/how-they-built-the-great-wall/), a comedy about stolen bricks. All our packages: [exceptionly.com/open-source](https://exceptionly.com/open-source/).
 
 ## Licence
 
@@ -386,6 +390,3 @@ MIT — see [LICENSE](LICENSE). Free for commercial use. No warranty.
 
 The 3D models in `Assets/Demo/Resources/Models/` are by [Kenney](https://kenney.nl) and licensed under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) — see `Assets/Demo/Resources/Models/CREDITS.txt` for the per-asset attribution. The demo scene is independent of the fracturer; if you only want the runtime, copy `Assets/MeshFracture/` and ignore `Assets/Demo/`.
 
----
-
-**[Leap of Legends](https://leapoflegends.com)** · physics · multiplayer · cross-platform · in development · the destruction effects in every gameplay clip use this pipeline.

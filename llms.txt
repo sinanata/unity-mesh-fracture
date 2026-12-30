@@ -23,5 +23,7 @@ Needs Unity 6 (6000.x or newer) and URP. The C# is pipeline-agnostic; only the r
 ## Sibling tools
 - [Unity UI Toolkit Design System](https://github.com/sinanata/unity-ui-toolkit-design-system), the [3D-to-sprite baker](https://github.com/sinanata/unity-3d-to-sprite-baker), the [prefab-thumbnail renderer](https://github.com/sinanata/unity-prefab-thumbnail-renderer), and the [cross-platform build orchestrator](https://github.com/sinanata/unity-cross-platform-local-build-orchestrator).
 
-## Optional
-- [Leap of Legends](https://leapoflegends.com): the shipping cross-platform game this fracturer was built for and is battle-tested in.
+## Who makes it
+- [Exceptionly](https://exceptionly.com/open-source/unity-mesh-fracture/): the indie game studio behind this package. The page says in short what it does and what it doesn't, and runs the demo.
+- [Sinan Ata](https://sinanata.com/): its author, founder of Exceptionly.
+- [Leap of Legends](https://leapoflegends.com): the shipping cross-platform game this was built for and is battle-tested in.

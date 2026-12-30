@@ -6,7 +6,17 @@
   <meta name="theme-color" content="#0B0F17">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>{{{ PRODUCT_NAME }}}</title>
+  <title>Unity Mesh Fracture, live demo | Exceptionly</title>
+  <meta name="description" content="Breaks any mesh in Unity into watertight pieces, characters too. Click any object to break it, change the number of pieces and the force. Free, MIT.">
+  <link rel="canonical" href="https://exceptionly.com/open-source/unity-mesh-fracture/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Exceptionly">
+  <meta property="og:title" content="Unity Mesh Fracture, live demo">
+  <meta property="og:description" content="Breaks any mesh in Unity into watertight pieces, characters too. Click any object to break it, change the number of pieces and the force. Free, MIT.">
+  <meta property="og:url" content="https://sinanata.github.io/unity-mesh-fracture/">
+  <meta property="og:image" content="https://exceptionly.com/art/card-fracture.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@exceptionly">
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -141,15 +151,16 @@
 </div>
 
 <div id="loading">
-  <h1>{{{ PRODUCT_NAME }}}</h1>
+  <h1>Unity Mesh Fracture</h1>
   <div id="loading-tagline">URP Voronoi mesh fracture · pre-bake cache · CPU burst sim</div>
   <div id="loading-bar"><div id="loading-fill"></div></div>
   <div id="loading-pct">0%</div>
 </div>
 
 <div id="ribbon">
-  Built for <a href="https://leapoflegends.com" target="_blank" rel="noopener">Leap of Legends</a>
-  · <a href="https://github.com/sinanata/unity-mesh-fracture" target="_blank" rel="noopener">repo</a>
+  Made by <a href="https://exceptionly.com/open-source/unity-mesh-fracture/" target="_blank" rel="noopener">Exceptionly</a>
+  · used in <a href="https://leapoflegends.com/" target="_blank" rel="noopener">Leap of Legends</a>
+  · <a href="https://github.com/sinanata/unity-mesh-fracture" target="_blank" rel="noopener">GitHub</a>
 </div>
 
 <script src="Build/{{{ LOADER_FILENAME }}}"></script>
@@ -228,7 +239,7 @@
     setTimeout(() => loadingEl.remove(), 280);
   })
   .catch((message) => {
-    pctEl.textContent = "Failed to load.";
+    pctEl.textContent = "This demo needs WebGL 2.";
     pctEl.style.color = "#EF4444";
     console.error(message);
   });
