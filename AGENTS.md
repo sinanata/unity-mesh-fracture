@@ -16,6 +16,8 @@ A drop-in **Voronoi mesh fracturer for Unity 6 + URP**. Pure-C# fragmentation (z
 6. **No custom `.shader` assets.** The runtime ships zero `.shader` and zero `.mat` files on purpose — a hand-rolled URP shader rendered every fragment solid black on WebGL2 (an HLSL → GLSL ES 3.0 cross-compile bug). Stock URP/Lit configured at runtime sidesteps it. Do not reintroduce a custom shader.
 7. **No `using LeapOfLegends.*` or other product-specific imports.** New runtime code lives in the `MeshFracture` namespace only; demo-only code lives under `MeshFractureDemo`.
 
+8. **Call only what Unity 6000.0 and the newest Unity both have.** `GetInstanceID()` is an error from 6000.6 on, and `GetEntityId()` doesn't exist before 6000.2. Where they differ, use `#if UNITY_6000_3_OR_NEWER` as in `FragmentCache.BuildAndBakeColliderMesh`. For a bake key, take `GetHashCode()` or an int of your own.
+
 ## Wire it into your project
 
 The runtime is one folder — `Assets/MeshFracture/` — dropped into your `Assets/`. The full gameplay wiring is:
@@ -24,7 +26,7 @@ The runtime is one folder — `Assets/MeshFracture/` — dropped into your `Asse
 using MeshFracture;
 
 // 1. At load (a loading screen), pre-bake. Voronoi is ~3-9 ms/character on desktop.
-int key = prefab.GetInstanceID() ^ (fragmentCount * 7919);
+int key = prefab.GetHashCode() ^ (fragmentCount * 7919);
 FragmentCache.RequestPreBake(key, prefab, fragmentCount);
 
 // 2. At impact, look up and spawn the burst.

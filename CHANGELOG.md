@@ -37,13 +37,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **README.md, CHANGELOG.md, CONTRIBUTING.md** comprehensively updated to match the shipped runtime. Documented the URP/Lit transparent path, added the `UseUnityPhysics` / `Bounciness` / `Friction` / `FragmentMass` / `DissolveAfterSettle` / `SettleHoldDuration` / `PreBakedColliderMeshes` / `IsFullyInitialized` API surface, added `CachedData.ColliderMeshes` to the cache shape, refreshed the architecture, what-makes-this-robust, and when-not-to-use sections.
+- **The live demo has a new address:** <https://open.exceptionly.com/unity-mesh-fracture/>. The old one on sinanata.github.io forwards there.
+- **The license names Exceptionly** instead of Leap of Legends, next to Sinan Ata. It is still MIT.
+- **`README.md`, `llms.txt` and the demo say who makes this package** and link to [its page](https://exceptionly.com/open-source/unity-mesh-fracture/).
 
 ### Fixed
 
+- **It didn't compile in every Unity 6.** `FragmentCache` called `GetEntityId()`, which 6000.0 and 6000.1 don't have, so the whole package failed there. Before 6000.3 it now uses `GetInstanceID()`. `MeshFractureDemo.cs` called `GetInstanceID()`, which is an error in 6000.6. It now takes `GetHashCode()`, and so do the examples in `README.md` and `AGENTS.md`. Compiled against 6000.3.8f1 and 6000.6.7f1. For 6000.0, every engine call was looked up in Unity's published source.
 - **Fragments popped instantly at lifetime end** instead of fading. The hard `Destroy(gameObject)` at `Lifetime` ran before the dissolve trigger; settle-based bursts whose fragments never settled hit Lifetime with `dissolving = false` and got destroyed without playing the fade. Fix: the dissolve trigger now ORs settle-based and time-based readiness — whichever fires first wins. Hard-destroy moves to `2× Lifetime` as a defensive safety net.
 - **Carved kenney crate / chest fragmented as paper-thin shells.** The imported FBXes have inner and outer wall triangles but no volume between them; Voronoi cells produced fragments with see-through interiors. Fix: `DemoTargetCatalog.Definition.SolidifyForFragment` opt-in. When set, `DemoTarget.BuildSolidifiedMergedMesh` merges the carved exterior with an interior filler box at 0.85× extents (UVs averaged from the source so the filler samples the same atlas swatch); the fragmenter sees the union, cells span both walls and solid wood, fragments come out chunky while preserving the carved silhouette.
 - **`MaterialPropertyBlock` alpha override silently dropped on URP+WebGL.** SRP-Batcher with the legacy custom shader sometimes failed to honour PB-overridden properties declared inside `UnityPerMaterial` CBUFFER on certain GPU/driver/keyword combos — the alpha never reached the shader and fragments stayed opaque to lifetime end. Fix: `FractureBurst` now mutates the burst's own material instances directly (`SetColor("_BaseColor", ...)` with `c.a = alpha`), which always reaches the GPU. Caller hands fresh material instances per burst (DemoTarget creates copies on every Fracture()), so direct mutation is safe.
-- **`FractureBurst` was using deprecated `BakeMesh` overload** in Unity 6. Switched `FragmentCache.BuildAndBakeColliderMesh` to `mesh.GetEntityId()` instead of the int-instanceID overload (CS0618 deprecation warning).
+- **`FractureBurst` was using deprecated `BakeMesh` overload** in Unity 6. `FragmentCache.BuildAndBakeColliderMesh` takes `mesh.GetEntityId()` instead of the int-instanceID overload from 6000.3 on (CS0618 deprecation warning).
 
 ## [0.1.0] — 2026-05-02
 

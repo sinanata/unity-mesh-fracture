@@ -182,7 +182,7 @@ public class DestructibleEnemy : MonoBehaviour
     {
         // Bake on a loading screen, NOT at gameplay time. Voronoi is
         // 3-9 ms per character on desktop, proportionally more on mobile.
-        bakeKey = characterPrefab.GetInstanceID() ^ (FragmentCount * 7919);
+        bakeKey = characterPrefab.GetHashCode() ^ (FragmentCount * 7919);
         FragmentCache.RequestPreBake(bakeKey, characterPrefab, FragmentCount);
     }
 

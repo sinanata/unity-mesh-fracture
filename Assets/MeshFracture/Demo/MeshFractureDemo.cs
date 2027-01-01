@@ -46,11 +46,12 @@ namespace MeshFracture.Demo
 
         private void Start()
         {
-            // Bake key = instance ID of the source mesh + fragment count.
+            // Bake key = hash of the source mesh + fragment count. Any int of
+            // your own works. (Not GetInstanceID(): Unity 6000.6 refuses it.)
             // Different fragment counts → different bakes; same source mesh
             // and count → cache hit.
             var sourceMesh = GetComponent<MeshFilter>().sharedMesh;
-            bakeKey = sourceMesh.GetInstanceID() ^ (FragmentCount * 7919);
+            bakeKey = sourceMesh.GetHashCode() ^ (FragmentCount * 7919);
 
             FragmentCache.RequestPreBake(bakeKey, gameObject, FragmentCount);
 

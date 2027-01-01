@@ -220,12 +220,18 @@ namespace MeshFracture
             // duplicated as a const here so FragmentCache doesn't take a
             // forward dependency on FractureBurst's internals.
             //
-            // Unity 6 also replaced the int-instanceID overload of
-            // BakeMesh with an EntityId overload; GetEntityId() avoids
-            // the CS0618 deprecation warning.
+            // Unity 6000.3 replaced the int-instanceID overload of BakeMesh
+            // with an EntityId overload. Before 6000.2 there is no
+            // GetEntityId(), and in 6000.6 GetInstanceID() is an error.
             const int BAKE_VERT_LIMIT = 100;
             if (result.vertexCount <= BAKE_VERT_LIMIT)
+            {
+#if UNITY_6000_3_OR_NEWER
                 UnityEngine.Physics.BakeMesh(result.GetEntityId(), convex: true);
+#else
+                UnityEngine.Physics.BakeMesh(result.GetInstanceID(), convex: true);
+#endif
+            }
             return result;
         }
 

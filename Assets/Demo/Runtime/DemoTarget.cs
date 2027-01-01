@@ -533,7 +533,7 @@ namespace MeshFractureDemo
         {
             // gameObject InstanceID is unique per scene-instance — combined
             // with the fragment count, that's enough to keyspace bakes.
-            return GetInstanceID() ^ (count * 7919);
+            return GetHashCode() ^ (count * 7919);
         }
     }
 }
