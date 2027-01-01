@@ -45,7 +45,7 @@ Thanks for considering a contribution. This project is small (~1.7k lines C# + ~
 
 If fragments look wrong:
 
-1. **Reproduce in one of the demos** if possible — preferably the WebGL preview at [`https://sinanata.github.io/unity-mesh-fracture/`](https://sinanata.github.io/unity-mesh-fracture/), since most platform-specific bugs show up there. If the bug only appears in your project, attach a minimal repro: prefab + script.
+1. **Reproduce in one of the demos** if possible — preferably the WebGL preview at [`https://open.exceptionly.com/unity-mesh-fracture/`](https://open.exceptionly.com/unity-mesh-fracture/), since most platform-specific bugs show up there. If the bug only appears in your project, attach a minimal repro: prefab + script.
 2. **Include Unity version + URP version.** Both move quickly; `6000.0.x` patch releases sometimes break shader compilation.
 3. **Note your platform.** Mobile (especially Adreno / Mali) sometimes silently drops shader features the desktop validates. WebGL2 has its own long-tail set of cross-compiler quirks (see the README's "Why both paths exist" section).
 4. **Screenshots for visual bugs.** Side-by-side "expected vs actual" beats words.

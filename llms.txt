@@ -18,7 +18,7 @@ Needs Unity 6 (6000.x or newer) and URP. The C# is pipeline-agnostic; only the r
 - [MaterialFactory.cs](https://github.com/sinanata/unity-mesh-fracture/blob/main/Assets/Demo/Runtime/MaterialFactory.cs): `ConfigureFractureTransparent` — the exact transparent + Cull Off + ZWrite-on URP/Lit recipe.
 
 ## Live demo
-- [Interactive WebGL preview](https://sinanata.github.io/unity-mesh-fracture/): eight pedestals, click any object to fracture it, orbit with right-mouse, retune the fragment count.
+- [Interactive WebGL preview](https://open.exceptionly.com/unity-mesh-fracture/): eight pedestals, click any object to fracture it, orbit with right-mouse, retune the fragment count.
 
 ## Sibling tools
 - [Unity UI Toolkit Design System](https://github.com/sinanata/unity-ui-toolkit-design-system), the [3D-to-sprite baker](https://github.com/sinanata/unity-3d-to-sprite-baker), the [prefab-thumbnail renderer](https://github.com/sinanata/unity-prefab-thumbnail-renderer), and the [cross-platform build orchestrator](https://github.com/sinanata/unity-cross-platform-local-build-orchestrator).

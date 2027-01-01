@@ -36,7 +36,7 @@ if (-not (Test-Path $Orch)) {
 
 & $Orch -Title       "Unity Mesh Fracture - Demo Build" `
         -UnityMethod "MeshFractureDemo.BuildTools.BuildCli.BuildWebGL" `
-        -LiveUrl     "https://sinanata.github.io/unity-mesh-fracture/" `
+        -LiveUrl     "https://open.exceptionly.com/unity-mesh-fracture/" `
         -RepoRoot    $RepoRoot `
         -ConfigPath  $ConfigPath `
         @args

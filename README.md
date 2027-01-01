@@ -3,7 +3,7 @@
 [![Unity](https://img.shields.io/badge/Unity-6000.0%2B-black?logo=unity&logoColor=white)](https://unity.com)
 [![By Exceptionly](https://img.shields.io/badge/by-Exceptionly-FF2A17)](https://exceptionly.com/open-source/unity-mesh-fracture/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Live demo](https://img.shields.io/badge/demo-live-22C55E)](https://sinanata.github.io/unity-mesh-fracture/)
+[![Live demo](https://img.shields.io/badge/demo-live-22C55E)](https://open.exceptionly.com/unity-mesh-fracture/)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Stars](https://img.shields.io/github/stars/sinanata/unity-mesh-fracture?logo=github)](https://github.com/sinanata/unity-mesh-fracture/stargazers)
 
@@ -43,9 +43,9 @@ burst.UseUnityPhysics = true                  →  optional Rigidbody + convex M
 
 ## Demo
 
-**[▶ Live WebGL preview](https://sinanata.github.io/unity-mesh-fracture/)** — eight pedestals, click any object to fracture it, drag right-mouse to orbit, slider to retune fragment count.
+**[▶ Live WebGL preview](https://open.exceptionly.com/unity-mesh-fracture/)** — eight pedestals, click any object to fracture it, drag right-mouse to orbit, slider to retune fragment count.
 
-[![Unity Mesh Fracture — interactive WebGL preview. Click any object to fracture it, drag right-mouse to orbit, slider to retune fragment count.](docs/screenshots/mesh_fracture_showcase.gif)](https://sinanata.github.io/unity-mesh-fracture/)
+[![Unity Mesh Fracture — interactive WebGL preview. Click any object to fracture it, drag right-mouse to orbit, slider to retune fragment count.](docs/screenshots/mesh_fracture_showcase.gif)](https://open.exceptionly.com/unity-mesh-fracture/)
 
 The repo is a complete Unity project — clone, open in Unity 6, press Play. The demo scene auto-spawns:
 

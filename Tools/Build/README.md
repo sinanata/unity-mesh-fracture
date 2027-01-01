@@ -53,7 +53,7 @@ After the first `-Deploy` push:
 1. https://github.com/sinanata/unity-mesh-fracture → **Settings** → **Pages**.
 2. Source: **Deploy from a branch**.
 3. Branch: **`gh-pages`**, folder: **`/ (root)`**.
-4. Save. URL: https://sinanata.github.io/unity-mesh-fracture/
+4. Save. URL: https://open.exceptionly.com/unity-mesh-fracture/
 
 ## Files in this folder
 
