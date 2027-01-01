@@ -1,0 +1,31 @@
+{
+  "name": "com.sinanata.meshfracture",
+  "version": "0.2.0",
+  "displayName": "Mesh Fracture",
+  "description": "Breaks any mesh into watertight pieces with an inside. The heavy part happens while the level loads, so nothing stutters on impact. Pure C#, no native code. For Unity 6 and URP.",
+  "unity": "6000.0",
+  "unityRelease": "0f1",
+  "license": "MIT",
+  "dependencies": {
+    "com.unity.modules.physics": "1.0.0"
+  },
+  "author": {
+    "name": "Exceptionly",
+    "url": "https://exceptionly.com/"
+  },
+  "documentationUrl": "https://github.com/sinanata/unity-mesh-fracture",
+  "changelogUrl": "https://github.com/sinanata/unity-mesh-fracture/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/sinanata/unity-mesh-fracture/blob/main/LICENSE",
+  "keywords": [
+    "destruction",
+    "fracture",
+    "fragmentation",
+    "mesh",
+    "mesh-fracture",
+    "shatter",
+    "voronoi",
+    "urp",
+    "webgl",
+    "mobile"
+  ]
+}

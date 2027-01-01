@@ -74,7 +74,7 @@ CPU sim is the default (`GravityVector`, a cheap `y = -1` floor). `UseUnityPhysi
 
 ## Repository layout
 
-- `Assets/MeshFracture/` — **the shippable tool, and the only folder a consumer copies.** `Runtime/` (MeshFragmenter, FragmentCache, FractureBurst) + `Demo/MeshFractureDemo.cs` (the minimal example).
+- `Assets/MeshFracture/` — **the shippable tool, and the only folder a consumer copies.** `Runtime/` (MeshFragmenter, FragmentCache, FractureBurst) + `Demo/MeshFractureDemo.cs` (the minimal example). It is also the package `com.sinanata.meshfracture`: `package.json`, and one `.asmdef` each for `Runtime/` and `Demo/`. A new file needs its `.meta`, because Unity ignores files without one in an installed package.
 - `Assets/Demo/` — the WebGL showcase host project (eight pedestals, a UI Toolkit overlay, sprite destructibles). Namespace `MeshFractureDemo`. Not part of the tool: do not copy it into a consuming project, and do not reference it from runtime code.
 - `Assets/Editor/`, `Assets/Settings/`, `Assets/WebGLTemplates/` — build + URP scaffolding for the demo.
 - `Tools/` — the shared build orchestrator (`Tools/.orchestrator` submodule) plus a thin `Build-Demo.ps1` shim.

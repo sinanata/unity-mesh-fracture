@@ -1,0 +1,25 @@
+{
+    "name": "MeshFracture.Demo",
+    "rootNamespace": "MeshFracture.Demo",
+    "references": [
+        "MeshFracture.Runtime",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "!ENABLE_INPUT_SYSTEM || MESHFRACTURE_INPUTSYSTEM"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0.0",
+            "define": "MESHFRACTURE_INPUTSYSTEM"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -126,21 +126,30 @@ What you don't get: multi-stage cracking, sub-fragmentation, persistent debris. 
 | **URP** (Universal Render Pipeline) | The library configures stock URP/Lit at runtime for transparent + Cull Off. The C# code is pipeline-agnostic — for Built-in / HDRP you only need to wire your own transparent material with a `_BaseColor` alpha that the burst can fade. |
 | `com.unity.render-pipelines.universal` | Already present if you started from a URP template. |
 
-No NuGet, no asmdef requirements, no external native libraries.
+No NuGet, no external native libraries. The code has an assembly of its own, `MeshFracture.Runtime`. Scripts without an `.asmdef` see it by themselves. If yours have one, add a reference to it.
 
 ## Installation
 
-The repo is a complete Unity project (the demo scene above lives here), but the runtime is **one folder** you drop into `Assets/`:
+**With the Package Manager:** choose *+ > Install package from git URL* and paste this address. Paste it again to update.
+
+```
+https://github.com/sinanata/unity-mesh-fracture.git?path=/Assets/MeshFracture
+```
+
+**Or as a folder.** The repo is a complete Unity project (the demo scene above lives here), but the runtime is **one folder** you drop into `Assets/`:
 
 ```
 your-unity-project/
 └── Assets/
     └── MeshFracture/                    ← drop the whole folder
+        ├── package.json
         ├── Runtime/
+        │   ├── MeshFracture.Runtime.asmdef
         │   ├── MeshFragmenter.cs
         │   ├── FragmentCache.cs
         │   └── FractureBurst.cs
         └── Demo/
+            ├── MeshFracture.Demo.asmdef
             └── MeshFractureDemo.cs      ← single-script "drop on a cube" example
 ```
 
