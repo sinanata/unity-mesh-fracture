@@ -118,6 +118,8 @@ This repo is that beat, finished:
 
 What you don't get: multi-stage cracking, sub-fragmentation, persistent debris. If you need those, look at Obi or RayFire. If you need "boom, debris, gone" with optional bounce physics, low per-impact GC, and a clean URP look, you're in the right place.
 
+The measurements behind this, and three checks that work for any cutter: [Why breaking a mesh stutters, and how to cut it on the loading screen](https://exceptionly.com/blog/unity-mesh-fracture-lag-spike/).
+
 ## Requirements
 
 | Requirement | Notes |

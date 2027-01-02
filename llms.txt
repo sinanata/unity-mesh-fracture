@@ -9,6 +9,7 @@ Needs Unity 6 (6000.x or newer) and URP. The C# is pipeline-agnostic; only the r
 - [Agent guide (AGENTS.md)](https://github.com/sinanata/unity-mesh-fracture/blob/main/AGENTS.md): golden rules and API map for AI coding agents.
 - [Contributing](https://github.com/sinanata/unity-mesh-fracture/blob/main/CONTRIBUTING.md): ground rules and the pull-request checklist.
 - [Changelog](https://github.com/sinanata/unity-mesh-fracture/blob/main/CHANGELOG.md): version history in Keep a Changelog format.
+- [Why breaking a mesh stutters, and how to cut it on the loading screen](https://exceptionly.com/blog/unity-mesh-fracture-lag-spike/): the measurements in plain words, and three checks that work for any mesh cutter.
 
 ## Source of truth (read these to call the API correctly)
 - [MeshFragmenter.cs](https://github.com/sinanata/unity-mesh-fracture/blob/main/Assets/MeshFracture/Runtime/MeshFragmenter.cs): the pure-C# Voronoi fracturer — `Fragment(mesh, count, center)` and `BakeSkinnedMesh(smr)`.

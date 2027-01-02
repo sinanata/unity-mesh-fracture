@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **`README.md` and `llms.txt` link to the article about it:** [Why breaking a mesh stutters, and how to cut it on the loading screen](https://exceptionly.com/blog/unity-mesh-fracture-lag-spike/), with the measurements and three checks that work for any cutter.
+
 ### Fixed
 
 - **The demo starts with everything in the picture.** The rocks were 13 units wide, and the circle grows with its widest object. So the camera stood in the middle of it and saw three small things far away, and everything stood beyond the edge of the floor. The rocks are as big as the rest now, and the camera starts outside the circle, however big that gets. The character stands in front, looks at you, and no longer hovers above its pedestal.
