@@ -11,7 +11,7 @@ Drop-in **Voronoi mesh fracturing for Unity URP**. Pure-C# fragmentation, watert
 
 <blockquote>
 <a href="https://exceptionly.com/open-source/unity-mesh-fracture/"><img src="docs/exceptionly.png" align="left" width="70" height="70" hspace="12" alt="Exceptionly"></a>
-Made by <strong><a href="https://exceptionly.com/">Exceptionly</a></strong>, an indie game studio, for its own games. Every character that explodes in <strong><a href="https://leapoflegends.com/">Leap of Legends</a></strong> (free, with cross-play on <a href="https://store.steampowered.com/app/2269500/">Steam</a>, the <a href="https://apps.apple.com/us/app/leap-of-legends/id6761757484">App Store</a> and <a href="https://play.google.com/store/apps/details?id=com.exceptionly.leapoflegends">Google Play</a>) uses this pipeline. What it does, what it doesn't and the demo, on one page: <a href="https://exceptionly.com/open-source/unity-mesh-fracture/">exceptionly.com/open-source</a>.
+Made by <strong><a href="https://exceptionly.com/">Exceptionly</a></strong>, an indie game studio, for its own games. It comes out of <strong><a href="https://leapoflegends.com/">Leap of Legends</a></strong> (free, with cross-play on <a href="https://store.steampowered.com/app/2269500/">Steam</a>, the <a href="https://apps.apple.com/us/app/leap-of-legends/id6761757484">App Store</a> and <a href="https://play.google.com/store/apps/details?id=com.exceptionly.leapoflegends">Google Play</a>), where characters burst into pieces this way. What it does, what it doesn't and the demo, on one page: <a href="https://exceptionly.com/open-source/unity-mesh-fracture/">exceptionly.com/open-source</a>.
 </blockquote>
 
 > **Using an AI coding assistant?** This repo ships an [`AGENTS.md`](AGENTS.md) and an [`llms.txt`](llms.txt) so Copilot, Cursor, Codex, and Claude Code call `MeshFragmenter` / `FragmentCache` / `FractureBurst` correctly instead of guessing.
@@ -130,7 +130,9 @@ No NuGet, no external native libraries. The code has an assembly of its own, `Me
 
 ## Installation
 
-**With the Package Manager:** choose *+ > Install package from git URL* and paste this address. Paste it again to update.
+**From [OpenUPM](https://openupm.com/packages/com.sinanata.meshfracture/):** `openupm add com.sinanata.meshfracture`. New versions then show up in the Package Manager. Its page also has the way without the command line.
+
+**From its Git address:** in the Package Manager, choose *+ > Install package from git URL* and paste this. Paste it again to update.
 
 ```
 https://github.com/sinanata/unity-mesh-fracture.git?path=/Assets/MeshFracture

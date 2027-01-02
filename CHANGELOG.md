@@ -4,11 +4,11 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] — 2027-01-02
 
 ### Added
 
-- **A package for the Package Manager**, `com.sinanata.meshfracture`. `Assets/MeshFracture/` has a `package.json` and two assemblies, `MeshFracture.Runtime` and `MeshFracture.Demo`. Copying the folder works as before. If your own scripts have an `.asmdef`, add a reference to `MeshFracture.Runtime`.
+- **A package for the Package Manager**, `com.sinanata.meshfracture`, from OpenUPM or from its Git address. `Assets/MeshFracture/` has a `package.json` and two assemblies, `MeshFracture.Runtime` and `MeshFracture.Demo`. Copying the folder works as before. If your own scripts have an `.asmdef`, add a reference to `MeshFracture.Runtime`.
 - **URP/Lit transparent material path** (`Assets/Demo/Runtime/MaterialFactory.cs::ConfigureFractureTransparent`) — fragments now use stock URP/Lit configured at runtime (`_Surface=1`, `_Cull=0`, `_ZWrite=1`, `_SURFACE_TYPE_TRANSPARENT` keyword + render queue + tag). The standalone `MeshFractureDemo.cs` example uses the same recipe inline for its default interior material. Fade animates `_BaseColor.a` 1 → 0 directly on the material instance — `MaterialPropertyBlock` overrides on URP/SRP-Batcher shaders are silently dropped on some GPU/driver/keyword combos, which presented as fragments popping out instantly when their lifetime expired. Direct material mutation always reaches the GPU.
 - **Optional Unity physics mode.** `FractureBurst.UseUnityPhysics = true` gives each fragment a `Rigidbody` + convex `MeshCollider` (or `BoxCollider` fallback for fragments past the convex-hull vert ceiling) so chunks bounce off any collider in the scene. Tunable per-burst via `Bounciness`, `Friction`, `FragmentMass`. Pair-wise `Physics.IgnoreCollision` between siblings runs once after the build completes — without it, the depenetration impulse on shared cell boundaries launches half the burst skyward at spawn.
 - **Collision shapes before the hit.** `FragmentCache.CachedData.ColliderMeshes` has one mesh for each of `Meshes`. Up to 100 different corners it's the fragment without its double corners, cooked as a convex hull (`Physics.BakeMesh`), and Unity takes that as it is. With more corners it's the fragment itself, and `FractureBurst` takes a box of the fragment's size. New `FractureBurst.PreBakedColliderMeshes` field and `FragmentCache.BuildAndBakeColliderMesh`.
@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The live demo has a new address:** <https://open.exceptionly.com/unity-mesh-fracture/>. The old one on sinanata.github.io forwards there.
 - **The license names Exceptionly** instead of Leap of Legends, next to Sinan Ata. It is still MIT.
 - **`README.md`, `llms.txt` and the demo say who makes this package** and link to [its page](https://exceptionly.com/open-source/unity-mesh-fracture/).
+- **The texts say where this comes from.** They said that Leap of Legends uses this package. It was taken out of the game, and the game has its own version of the code.
 - **Cutting is faster.** Eight pieces of the demo's character take 1.8 ms instead of 2.9, and 32 take 16 instead of 30 (web build, Chrome, desktop). A cut no longer copies corners that only other pieces need, and it uses its arrays again.
 - **The README says what the package does today.** Fragments that are cut ahead of time have the rest pose, not the pose of the moment. The same mesh breaks differently each time it's cut. Rounder fragments take a box instead of a hull. There has been no shader to count for a while. And the numbers are measured.
 

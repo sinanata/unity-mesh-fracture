@@ -4,7 +4,7 @@ Guidance for AI coding agents (Codex, Cursor, GitHub Copilot, Claude Code, Winds
 
 ## What this project is
 
-A drop-in **Voronoi mesh fracturer for Unity 6 + URP**. Pure-C# fragmentation (zero dependencies beyond `UnityEngine`) that pre-bakes watertight two-submesh fragments and their collision shapes at load time, then plays them as a fade-out debris burst with optional Unity physics. The entire runtime is three files under `Assets/MeshFracture/Runtime/`. Namespace: `MeshFracture`. License: MIT. Battle-tested in the shipping cross-platform game Leap of Legends, where every character that explodes runs through this pipeline.
+A drop-in **Voronoi mesh fracturer for Unity 6 + URP**. Pure-C# fragmentation (zero dependencies beyond `UnityEngine`) that pre-bakes watertight two-submesh fragments and their collision shapes at load time, then plays them as a fade-out debris burst with optional Unity physics. The entire runtime is three files under `Assets/MeshFracture/Runtime/`. Namespace: `MeshFracture`. License: MIT. Taken out of Leap of Legends, a released cross-platform game where characters burst into pieces this way. The game has its own version of the code.
 
 ## Golden rules (do not violate)
 

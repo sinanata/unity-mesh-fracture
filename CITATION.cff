@@ -6,8 +6,8 @@ abstract: >-
   with zero dependencies beyond UnityEngine, watertight two-submesh fragments
   with cooked convex hulls, optional Unity-physics bouncing, and an alpha-fade
   dissolve, plus a load-time pre-bake cache so the Voronoi step happens on a
-  loading screen rather than at the moment of impact. Battle-tested in the
-  shipping cross-platform game Leap of Legends.
+  loading screen rather than at the moment of impact. Taken out of the
+  released cross-platform game Leap of Legends.
 type: software
 authors:
   - given-names: Sinan
