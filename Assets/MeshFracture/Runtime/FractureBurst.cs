@@ -134,11 +134,9 @@ namespace MeshFracture
         // Progressive build state. Initialize captures inputs and pre-
         // computes per-fragment velocities/rotations, but defers GameObject
         // instantiation to Update where it builds BUILD_BATCH_SIZE fragments
-        // per frame. Spawning all 8 fragments in one Initialize call costs
-        // 50–180 ms per burst (Rigidbody + MeshCollider + TrailRenderer +
-        // Material allocation × 8) and produces visible jitter on Fracture
-        // All; spreading the same work across ~4 frames keeps each frame
-        // under the 16 ms budget.
+        // per frame, so that eight fragments with a renderer, a trail, a
+        // collider and a Rigidbody each don't all land in the frame of the
+        // hit.
         private FragmentResult[] pendingFragments;
         private Quaternion       pendingMeshRotation;
         private Gradient         pendingTrailGradient;
@@ -158,14 +156,6 @@ namespace MeshFracture
         // skips a sqrt per frame per fragment.
         private const float SETTLE_LIN_SPEED_SQ = 0.04f;   // 0.2 units/sec
         private const float SETTLE_ANG_SPEED_SQ = 0.25f;   // 0.5 rad/sec
-
-        // Max unique-position count we'll feed to a convex MeshCollider.
-        // The convex hull of N points has at most 2N−4 triangles, and
-        // Unity's MeshCollider.convex caps at 256 output triangles before
-        // falling back to a partial hull. 100 keeps the worst-case hull
-        // (196 tris) safely under the limit with margin for Unity's
-        // numerical robustness pass.
-        private const int COLLIDER_VERT_LIMIT = 100;
 
         /// <summary>
         /// Spawn the fragment GameObjects and start simulating. Call once per
@@ -366,8 +356,10 @@ namespace MeshFracture
             go.transform.position = frag.Centroid;
             go.transform.rotation = pendingMeshRotation;
 
+            // The filter gets its mesh at the very end of this method: a new
+            // MeshCollider takes over the mesh of a filter that already has
+            // one, and Unity cooks a shape for it on the spot that nobody uses.
             var mf = go.AddComponent<MeshFilter>();
-            mf.sharedMesh = frag.Mesh;
 
             var mr = go.AddComponent<MeshRenderer>();
             // submesh 0 = exterior, submesh 1 = interior (cap faces)
@@ -382,7 +374,7 @@ namespace MeshFracture
                 trail.widthMultiplier = pendingTrailWidth;
                 trail.widthCurve = BuildNoisyWidthCurve();
                 trail.colorGradient = pendingTrailGradient;
-                trail.material = BuildTrailMaterial();
+                trail.sharedMaterial = TrailMaterial();
                 trail.generateLightingData = false;
                 trail.autodestruct = false;
                 trail.minVertexDistance = 0.05f;
@@ -406,14 +398,17 @@ namespace MeshFracture
                                   && i < PreBakedColliderMeshes.Length
                                   && PreBakedColliderMeshes[i] != null)
                     ? PreBakedColliderMeshes[i]
-                    : BuildColliderMesh(frag.Mesh);
+                    : FragmentCache.WithoutDoubleCorners(frag.Mesh);
 
                 Collider col;
-                if (collMesh.vertexCount <= COLLIDER_VERT_LIMIT)
+                if (collMesh.vertexCount <= FragmentCache.MAX_HULL_CORNERS)
                 {
                     var mc = go.AddComponent<MeshCollider>();
-                    mc.sharedMesh = collMesh;
+                    // Convex first. The other way round, Unity cooks a
+                    // non-convex shape for this mesh before it hears that it
+                    // can take the convex one from the loading screen.
                     mc.convex = true;
+                    mc.sharedMesh = collMesh;
                     col = mc;
                 }
                 else
@@ -437,6 +432,8 @@ namespace MeshFracture
                 rb.angularVelocity = cpuStates[i].angularVelocity;
                 fragmentRigidbodies[i] = rb;
             }
+
+            mf.sharedMesh = frag.Mesh;
         }
 
         // Final pass after every fragment has been instantiated. Pair-wise
@@ -480,10 +477,7 @@ namespace MeshFracture
             // Progressive build: instantiate BUILD_BATCH_SIZE fragments per
             // frame until all are in place. Once the last one lands the
             // pair-wise IgnoreCollision pass runs and initialized flips
-            // true. This pulls the previously-monolithic Initialize cost
-            // (~50–180 ms for an 8-fragment burst with Rigidbodies +
-            // MeshColliders + TrailRenderers) into bite-sized per-frame
-            // chunks under the 16 ms budget.
+            // true.
             if (pendingFragments != null && buildIndex < fragmentCount)
             {
                 int end = Mathf.Min(buildIndex + BUILD_BATCH_SIZE, fragmentCount);
@@ -746,64 +740,14 @@ namespace MeshFracture
             return new AnimationCurve(keys);
         }
 
-        // Position-dedup the fragment's vertex array into a separate Mesh
-        // for use as a convex MeshCollider source. The visual mesh
-        // duplicates polygon verts on each cap (so the cut face carries a
-        // flat normal independent of the surrounding surface normals),
-        // which doubles the input to Unity's convex-hull computation
-        // without contributing any unique geometry. Stripping the
-        // duplicates roughly halves the vert count and brings the hull
-        // tri count back under Unity's 256-poly ceiling on every
-        // fragment we generate from cube / sphere / kenney-prop sources.
-        // For very dense source meshes the result may STILL exceed
-        // COLLIDER_VERT_LIMIT — caller falls back to a BoxCollider in
-        // that case rather than letting Unity emit a partial hull.
-        private static Mesh BuildColliderMesh(Mesh source)
+        // One material for every trail of every burst. It never changes (the
+        // colors come from the trail's gradient), and one per piece would stay
+        // in memory after the piece is gone.
+        private static Material s_trailMaterial;
+        private static Material TrailMaterial()
         {
-            var srcVerts = source.vertices;
-            if (srcVerts.Length == 0) return source;
-
-            const float epsSq = 1e-8f;
-            var unique = new System.Collections.Generic.List<Vector3>(srcVerts.Length / 2 + 4);
-            var indexMap = new int[srcVerts.Length];
-
-            for (int i = 0; i < srcVerts.Length; i++)
-            {
-                Vector3 p = srcVerts[i];
-                int found = -1;
-                // Linear scan — fragment vert counts are small (typically
-                // < 200), so a hash-by-position would be more bookkeeping
-                // than work saved.
-                for (int j = 0; j < unique.Count; j++)
-                {
-                    if ((unique[j] - p).sqrMagnitude < epsSq) { found = j; break; }
-                }
-                if (found >= 0)
-                {
-                    indexMap[i] = found;
-                }
-                else
-                {
-                    indexMap[i] = unique.Count;
-                    unique.Add(p);
-                }
-            }
-
-            // No coincident verts on this mesh — convex hull would be
-            // computed identically. Reuse the source instance to avoid an
-            // unnecessary mesh allocation.
-            if (unique.Count == srcVerts.Length) return source;
-
-            var srcTris = source.triangles;  // both submeshes flattened
-            var newTris = new int[srcTris.Length];
-            for (int i = 0; i < srcTris.Length; i++) newTris[i] = indexMap[srcTris[i]];
-
-            var collMesh = new Mesh { name = source.name + "_Coll" };
-            if (unique.Count > 65535)
-                collMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            collMesh.SetVertices(unique);
-            collMesh.SetTriangles(newTris, 0);
-            return collMesh;
+            if (s_trailMaterial == null) s_trailMaterial = BuildTrailMaterial();
+            return s_trailMaterial;
         }
 
         // Builds an alpha-blended URP/Unlit material at runtime so users

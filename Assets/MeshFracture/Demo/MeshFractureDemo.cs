@@ -135,13 +135,12 @@ namespace MeshFracture.Demo
             // hooked up.
             GetComponent<MeshRenderer>().enabled = false;
 
-            // Build the fragment array, offset to this GameObject's world
-            // position. Cached centroids are local to the source mesh's
-            // bounds center — adding (transform.position - meshCenter) puts
-            // them in world space.
-            Vector3 deathPos = transform.position;
+            // Build the fragment array around the middle of the mesh in the
+            // world. The cached centroids are relative to MeshCenter and
+            // already turned like this object was when it was cut.
+            Vector3 middle = transform.position + cached.MeshRotation * cached.MeshCenter;
             var fragments = new FragmentResult[cached.Meshes.Length];
-            Vector3 offset = deathPos - cached.MeshCenter;
+            Vector3 offset = middle - cached.MeshCenter;
             for (int i = 0; i < fragments.Length; i++)
             {
                 fragments[i] = new FragmentResult
@@ -152,7 +151,7 @@ namespace MeshFracture.Demo
             }
 
             var burstGO = new GameObject("FractureBurst");
-            burstGO.transform.position = deathPos;
+            burstGO.transform.position = middle;
             var burst = burstGO.AddComponent<FractureBurst>();
             burst.Lifetime = Lifetime;
             burst.Initialize(

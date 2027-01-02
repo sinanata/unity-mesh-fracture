@@ -23,6 +23,7 @@ namespace MeshFractureDemo
         // Bake key state so we can re-bake when the user changes fragment count.
         int _bakedKey;
         int _bakedCount;
+        Mesh _combined;
 
         public void Initialize(DemoTargetCatalog.Definition def, DemoBootstrap bootstrap)
         {
@@ -64,7 +65,7 @@ namespace MeshFractureDemo
             // back on.
             SetClickColliderEnabled(false);
 
-            var pos = ResolveFractureOrigin();
+            var pos = ResolveFractureOrigin(cached);
             var fragments = BuildOffsetFragments(cached, pos);
 
             var burstGO = new GameObject($"Burst_{Definition.DisplayName}");
@@ -76,11 +77,8 @@ namespace MeshFractureDemo
             burst.SettleHoldDuration  = 1.0f;     // beat at rest before fading
             burst.DissolveDuration    = 1.2f;
             burst.Lifetime            = 12f;      // safety cap if a fragment never sleeps
-            // Hand the pre-cooked collider meshes from FragmentCache to the
-            // burst so MeshCollider assignment skips Unity's convex-hull
-            // cook on each fragment build frame. On dense source meshes
-            // (kenney character) this is the difference between a 50–180 ms
-            // per-fracture hitch and ≤10 ms.
+            // The collision shapes that FragmentCache got ready. Without
+            // them the burst works them out in the frame of the hit.
             burst.PreBakedColliderMeshes = cached.ColliderMeshes;
             // Sprite destructibles get plane-locked, CPU-sim, gentler-
             // gravity treatment so fragments stay in the billboard plane
@@ -168,6 +166,16 @@ namespace MeshFractureDemo
                 // Fall through to the async path if mesh lookup or merge
                 // failed; better to ship thin-shell fragments than no
                 // fragments at all.
+            }
+
+            // Several meshes that became one. The async path reads a prefab,
+            // and of that only the first mesh.
+            if (!Definition.IsSkinned && GetComponentsInChildren<MeshFilter>(true).Length > 1)
+            {
+                FragmentCache.BakeSynchronous(_bakedKey,
+                    ScaledMeshCopy(ResolveSourceMesh(), ResolveSourceScale()),
+                    ResolveSourceRotation(), count);
+                return;
             }
 
             // Both static and skinned go through the async cache so the
@@ -270,10 +278,27 @@ namespace MeshFractureDemo
         // Source-mesh / material resolution
         // =================================================================
 
+        // Some kenney models are several meshes: a chest and its lid, a cannon
+        // and the sides of its carriage. FragmentCache cuts one mesh, so they
+        // become one first, in the space of the first of them.
         Mesh ResolveSourceMesh()
         {
-            var mf = GetComponentInChildren<MeshFilter>(true);
-            return mf != null ? mf.sharedMesh : null;
+            var parts = GetComponentsInChildren<MeshFilter>(true);
+            if (parts.Length == 0) return null;
+            if (parts.Length == 1) return parts[0].sharedMesh;
+            if (_combined != null) return _combined;
+
+            var toFirst = parts[0].transform.worldToLocalMatrix;
+            var all = new CombineInstance[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+                all[i] = new CombineInstance
+                {
+                    mesh = parts[i].sharedMesh,
+                    transform = toFirst * parts[i].transform.localToWorldMatrix,
+                };
+            _combined = new Mesh { name = Definition.DisplayName + "_Combined" };
+            _combined.CombineMeshes(all, mergeSubMeshes: true, useMatrices: true);
+            return _combined;
         }
 
         Quaternion ResolveSourceRotation()
@@ -288,13 +313,13 @@ namespace MeshFractureDemo
             return mf != null ? mf.transform.lossyScale : transform.lossyScale;
         }
 
-        Vector3 ResolveFractureOrigin()
+        // The middle of the mesh that was cut, in the world.
+        Vector3 ResolveFractureOrigin(FragmentCache.CachedData cached)
         {
-            var renderers = GetComponentsInChildren<Renderer>(true);
-            if (renderers.Length == 0) return transform.position;
-            var b = renderers[0].bounds;
-            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
-            return b.center;
+            var smr = GetComponentInChildren<SkinnedMeshRenderer>(true);
+            var mf = GetComponentInChildren<MeshFilter>(true);
+            var t = smr != null ? smr.transform : mf != null ? mf.transform : transform;
+            return t.position + t.rotation * cached.MeshCenter;
         }
 
         Material ResolveExteriorMaterial()

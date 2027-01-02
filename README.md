@@ -50,7 +50,7 @@ burst.UseUnityPhysics = true                  →  optional Rigidbody + convex M
 The repo is a complete Unity project — clone, open in Unity 6, press Play. The demo scene auto-spawns:
 
 - 2 primitives (cube, sphere) and 5 [Kenney pirate-kit](https://kenney.nl/assets/pirate-kit) props (barrel, crate, chest, cannon, rocks) for the static-mesh path.
-- 1 [Kenney character](https://kenney.nl/assets/animated-characters-1) for the **`SkinnedMeshRenderer.BakeMesh`** path — fragments match whatever pose the animator was in at the moment of impact.
+- 1 [Kenney character](https://kenney.nl/assets/animated-characters-1) for a skinned mesh. It's cut ahead of time like the others, so its fragments have the rest pose. For the pose of the moment, take `MeshFragmenter.BakeSkinnedMesh` and cut that, at the cost of cutting on impact.
 - **4 sprite destructibles** — Kenney AC2 characters (skater m/f, criminal, cyborg) baked at scene start through the [`unity-3d-to-sprite-baker`](https://github.com/sinanata/unity-3d-to-sprite-baker) submodule and rendered as thin-card meshes. Click any of them to fracture the sprite-card into 2D pieces; each fragment carries a slice of the original atlas UVs, so the burst plays as a sprite shattering rather than 3D fragments. Demonstrates the joint pipeline — same destruction code path as the 3D objects, but the visual is a baked sprite atlas.
 - A UI Toolkit overlay (fragment-count slider, explosion-force slider, trails toggle, fracture-all / restore-all buttons, hotkey legend) authored against the [Unity UI Toolkit Design System](https://github.com/sinanata/unity-ui-toolkit-design-system) — same dark token palette, same `.ds-btn` / `.ds-slider` / `.ds-toast` components used in [Leap of Legends](https://leapoflegends.com).
 
@@ -108,13 +108,13 @@ Mesh fracturing in Unity is a long-tail problem. Asset-store solutions are expen
 
 This repo is that beat, finished:
 
-- **Pure-C# Voronoi fragmenter.** No native libraries, no editor-only restrictions. Runs at edit time, build time, or runtime — your call. Watertight cells: caps from earlier clip planes get re-clipped + re-tagged by later planes, so even concave / hollow source meshes seal cleanly around the convex intersection.
-- **Pre-bake cache.** Voronoi is O(n²) in fragment count and runs entirely on the CPU. Doing the work on a loading screen turns destruction into a cheap mesh swap. The cache also pre-cooks each fragment's convex `Physics.BakeMesh` hull on the worker frame so the runtime `MeshCollider` assignment skips Unity's hull-cook entirely.
+- **Pure-C# Voronoi fragmenter.** No native libraries, no editor-only restrictions. Runs at edit time, build time, or runtime — your call. The pieces are closed, also those of a mesh with dents or holes.
+- **Pre-bake cache.** Voronoi is O(n²) in fragment count and runs entirely on the CPU. Doing the work on a loading screen turns destruction into a cheap mesh swap. The cache also gets the collision shapes ready, so that Unity has nothing to work out on impact.
 - **Two-submesh fragments.** Submesh 0 = original surface (keep your character's textured skin). Submesh 1 = cap faces from the cuts (gets a separate "raw interior" material — bone, gore, fresh stone, whatever fits your art direction).
-- **Two simulation modes.** Default: CPU ballistic sim with a cheap `y = -1` floor — zero scene interaction, runs anywhere. `UseUnityPhysics = true`: each fragment gets a `Rigidbody` + convex `MeshCollider` and bounces off whatever colliders the scene has (ground, pedestals, walls). Pair-wise `IgnoreCollision` between siblings stops the depenetration impulse that would otherwise launch shared-boundary fragments skyward at spawn.
+- **Two simulation modes.** Default: CPU ballistic sim with a cheap `y = -1` floor — zero scene interaction, runs anywhere. `UseUnityPhysics = true`: each fragment gets a `Rigidbody` and a collider and bounces off whatever colliders the scene has (ground, pedestals, walls). Pair-wise `IgnoreCollision` between siblings stops the depenetration impulse that would otherwise launch shared-boundary fragments skyward at spawn.
 - **Two dissolve trigger modes.** Default time-based: alpha fades over `DissolveDuration` ending at `Lifetime`. Settle-based (`DissolveAfterSettle = true`): fragments come to rest, hold for `SettleHoldDuration`, then fade. If motion never stops, the time-based fallback always fires so chunks fade rather than pop.
 - **No custom shader.** Fragments use stock URP/Lit configured at runtime for transparent + Cull Off + ZWrite-on (`MaterialFactory.ConfigureFractureTransparent` — 10 lines, replicates what URP/Lit's editor inspector calls when you flip the Surface dropdown). Fade animates `_BaseColor.a` 1 → 0. Zero `.shader` assets to ship; one Unity validates on every release.
-- **Progressive build.** `Initialize` captures inputs and pre-computes per-fragment state, then spawns `BUILD_BATCH_SIZE` fragments per `Update` tick instead of all at once — turns a 50–180 ms `Initialize` spike into bite-sized per-frame chunks under the 16 ms budget.
+- **Progressive build.** `Initialize` captures inputs and pre-computes per-fragment state, then spawns `BUILD_BATCH_SIZE` fragments per `Update` tick instead of all at once. On a processor slowed down six times, like a cheap phone, the worst frame of an eight-piece burst takes 8 ms that way, and 10 ms without.
 
 What you don't get: multi-stage cracking, sub-fragmentation, persistent debris. If you need those, look at Obi or RayFire. If you need "boom, debris, gone" with optional bounce physics, low per-impact GC, and a clean URP look, you're in the right place.
 
@@ -122,7 +122,7 @@ What you don't get: multi-stage cracking, sub-fragmentation, persistent debris. 
 
 | Requirement | Notes |
 | --- | --- |
-| **Unity 6** (6000.x or newer) | Tested on 6000.0 and 6000.3. Should work on 2022.3 LTS with minor API tweaks. |
+| **Unity 6** (6000.x or newer) | Tested in 6000.3.8f1 and 6000.6.7f1. Written for 6000.0 and later. |
 | **URP** (Universal Render Pipeline) | The library configures stock URP/Lit at runtime for transparent + Cull Off. The C# code is pipeline-agnostic — for Built-in / HDRP you only need to wire your own transparent material with a `_BaseColor` alpha that the burst can fade. |
 | `com.unity.render-pipelines.universal` | Already present if you started from a URP template. |
 
@@ -189,45 +189,48 @@ public class DestructibleEnemy : MonoBehaviour
 
     private void Start()
     {
-        // Bake on a loading screen, NOT at gameplay time. Voronoi is
-        // 3-9 ms per character on desktop, proportionally more on mobile.
+        // Bake on a loading screen, NOT at gameplay time. Eight pieces of a
+        // 1,600-triangle character take about 2 ms on a desktop, and 10 ms
+        // on a slow phone.
         bakeKey = characterPrefab.GetHashCode() ^ (FragmentCount * 7919);
         FragmentCache.RequestPreBake(bakeKey, characterPrefab, FragmentCount);
     }
 
     public void Die()
     {
-        // Hide the original visual.
-        GetComponent<MeshRenderer>().enabled = false;
-
         // Look up pre-baked fragments. If the bake hasn't finished yet
         // (rare — usually done within one frame of Start), fall back to
         // a smoke puff or particle burst.
         if (!FragmentCache.TryGet(bakeKey, out var cached))
             return;
 
-        // Offset the cached centroids to the death position.
-        Vector3 deathPos = transform.position;
-        Vector3 offset = deathPos - cached.MeshCenter;
+        // The pieces go where the mesh is, turned as far as it has turned
+        // since the bake. Then the mesh itself can hide.
+        var body = GetComponentInChildren<Renderer>();
+        Quaternion now = body.transform.rotation;
+        Quaternion turned = now * Quaternion.Inverse(cached.MeshRotation);
+        Vector3 middle = body.transform.position + now * cached.MeshCenter;
+        body.enabled = false;
+
         var fragments = new FragmentResult[cached.Meshes.Length];
         for (int i = 0; i < fragments.Length; i++)
             fragments[i] = new FragmentResult
             {
                 Mesh = cached.Meshes[i],
-                Centroid = cached.LocalCentroids[i] + offset,
+                Centroid = middle + turned * (cached.LocalCentroids[i] - cached.MeshCenter),
             };
 
         // Spawn the burst. The component handles gravity, tumble, trails,
         // alpha fade, and self-destruction at the lifetime end.
         var burstGO = new GameObject("FractureBurst");
-        burstGO.transform.position = deathPos;
+        burstGO.transform.position = middle;
         var burst = burstGO.AddComponent<FractureBurst>();
         // For collision-aware fragments that bounce off the world, also set:
         //   burst.UseUnityPhysics       = true;
         //   burst.PreBakedColliderMeshes = cached.ColliderMeshes;
         //   burst.DissolveAfterSettle   = true;   // fade once chunks come to rest
         burst.Initialize(fragments, exteriorMaterial, interiorMaterial,
-            explosionForce: 18f, meshRotation: cached.MeshRotation);
+            explosionForce: 18f, meshRotation: now);
     }
 }
 ```
@@ -255,11 +258,13 @@ Mesh BakeSkinnedMesh(SkinnedMeshRenderer smr);
 
 The fragmenter generates `count` Voronoi seeds in a jittered grid, then for each seed, iteratively half-space-clips the source mesh against the bisecting planes between that seed and every other. Each surviving cell becomes a fragment with two submeshes: 0 = exterior (original surface, original normals), 1 = cap faces (cut surfaces, flat normals along the cap plane).
 
-**Watertightness contract.** Every emitted fragment is a closed polyhedron. The naive "clip the exterior, generate one cap per plane" pattern leaves orphan cap geometry past the cell boundary and fails to seal where two planes' boundary lines meet inside the cell. This implementation maintains a single triangle list with per-triangle submesh tags, re-clips everything against every plane (including caps from earlier planes), and dedups cut-edge intersections by world position before chaining edges into cap polygons — so caps from one plane get correctly clipped + retagged when a later plane crosses them, and the cap-edge graph stays connected even where two cuts meet. Multi-loop cap support handles non-convex source meshes where a single plane intersects the body in disjoint regions.
+**Watertightness contract.** If your mesh is closed, every fragment is closed, too, with the front of each triangle on the outside, and together the fragments have exactly the volume of the whole. We checked that with cubes, rings, stars and the closed models of the demo: 4,000 cuts into 2 to 24 pieces. All but two added up to within 0.0003%. Those two were a chest whose parts run through each other, and they were off by less than 1%.
 
-Fan-triangulates each cap from the first vertex of the chained polygon — works because Voronoi cell caps are convex by construction. Edge cases (sliver geometry, fully-eroded cells) are silently dropped; if every cell degenerates, the source mesh is returned as a single fragment so callers don't need null-handling.
+There is one list of triangles with a submesh tag for each, and everything in it is re-clipped against every plane, caps from earlier planes included. So caps stay sealed where two planes meet inside a cell. Each cut is closed along its own outline. That can be several lines (two legs), a line with a dent (an arm beside the body) or one with a hole (a pipe), and dents and holes stay open. If the source itself has gaps, because somebody deleted faces that nobody sees, they get closed with straight lines. Where such open parts run into each other, as the planks of the demo's crate do, a small flap can stick out now and then.
 
-Deterministic from the source mesh + seed center. Same inputs → same output, frame after frame.
+A fragment keeps only the corners that it uses. So its bounds, its collider and the point it spins around are its own, not those of the whole mesh. Cells with nothing in them are dropped, and if nothing is left at all, the source mesh comes back as a single fragment, so callers don't need null-handling.
+
+It cuts differently each time, because the seeds are random. The cache keeps one result for each key, so everything with the same key breaks the same way.
 
 ### `FragmentCache`
 
@@ -271,8 +276,8 @@ void Evict(int key);  void Clear();
 
 struct CachedData {
     Mesh[]      Meshes;          // fragment meshes (visual)
-    Mesh[]      ColliderMeshes;  // pre-cooked convex hulls (paired 1:1)
-    Vector3[]   LocalCentroids;  // local to MeshCenter
+    Mesh[]      ColliderMeshes;  // one per fragment: a cooked hull, or the fragment itself if it takes a box
+    Vector3[]   LocalCentroids;  // where each belongs around MeshCenter, already turned by MeshRotation
     Vector3     MeshCenter;      // source bounds center
     Quaternion  MeshRotation;    // source SMR / MeshFilter rotation
 }
@@ -282,7 +287,7 @@ The async path runs one bake per frame on a coroutine — multiple `RequestPreBa
 
 The synchronous path blocks the main thread for the full Voronoi cost. Use it during loading screens when you'd rather pay the time up front and avoid the "bake hasn't finished" branch.
 
-**Pre-cooked collider meshes.** Both paths position-dedup each fragment's vertex array (the cap-flat-normal duplication doubles the input to Unity's hull algorithm without contributing unique geometry) and run `Physics.BakeMesh(convex: true)` on the deduped result during the worker frame. The cooked PhysX shape lives on the mesh; consumers assigning `cached.ColliderMeshes[i]` to `MeshCollider.sharedMesh` reuse it instead of paying for the hull-cook on the spawn frame. For dense source meshes (skinned characters), this is the single biggest contributor to per-fracture cost.
+**Collision shapes.** A convex `MeshCollider` holds 255 triangles at most, and a hull around 100 corners stays safely under that. So for a fragment with up to 100 different corners, both paths make a mesh without the double ones (every cut has its corners twice, for the light) and cook it with `Physics.BakeMesh(convex: true)`. A fragment with more corners takes a `BoxCollider` of its own size, and its entry in `ColliderMeshes` is the fragment itself. With eight pieces, the demo's cube, crate and chest get a hull for nearly every piece, its rocks for about half, its character for one to four. The rounder barrel, cannon and sphere take boxes.
 
 ### `FractureBurst`
 
@@ -302,7 +307,7 @@ bool    LockToXY = false;          // CPU sim only — locks Z + tumble for side
 // Trails
 bool EnableTrails = true;          // false = skip TrailRenderer setup (mobile perf)
 
-// Optional Unity physics — fragments get Rigidbody + convex MeshCollider
+// Optional Unity physics — fragments get a Rigidbody and a collider
 bool  UseUnityPhysics = false;
 float Bounciness = 0.35f;
 float Friction = 0.5f;
@@ -312,18 +317,18 @@ float FragmentMass = 0.5f;
 bool  DissolveAfterSettle = false;
 float SettleHoldDuration = 1f;
 
-// Optional pre-cooked convex hulls (paired 1:1 with fragments)
+// Optional: cached.ColliderMeshes, one per fragment
 Mesh[] PreBakedColliderMeshes;
 
 // Read-only — true once the progressive-build phase finishes
 bool IsFullyInitialized { get; }
 ```
 
-Each fragment is a child GameObject with `MeshFilter` + `MeshRenderer` + (optional) `TrailRenderer` + (physics mode) `Rigidbody` + `MeshCollider`. The progressive build instantiates `BUILD_BATCH_SIZE` fragments per `Update` tick rather than all at once, so an 8-fragment burst with full physics + trails spreads its 50–180 ms allocation cost across ~4 frames instead of dropping a single one.
+Each fragment is a child GameObject with `MeshFilter` + `MeshRenderer` + (optional) `TrailRenderer` + (physics mode) `Rigidbody` + a collider. The progressive build instantiates `BUILD_BATCH_SIZE` fragments per `Update` tick rather than all at once, so an 8-fragment burst is complete after four frames.
 
 **CPU sim path.** Gravity + tumble integration in a single loop, cheap floor at `y = -1`. Quaternion derivative integration (`q + (½ω·dt) ⊗ q`) keeps tumble stable at high angular velocities without gimbal-lock artefacts. No `Rigidbody`, no `Physics.Simulate`, no scene-wide allocations.
 
-**Unity physics path.** Each fragment gets a convex `MeshCollider` (or a `BoxCollider` for fragments whose deduped vert count exceeds the 100-vert convex-hull ceiling) plus a `Rigidbody`. Pair-wise `IgnoreCollision` between sibling fragments runs once after the build completes — without it, the depenetration impulse on shared cell boundaries launches half the burst skyward at spawn. Fragments still collide with all non-fragment scene geometry.
+**Unity physics path.** Each fragment gets a `BoxCollider`, or a convex `MeshCollider` if it has no more than 100 corners, plus a `Rigidbody`. Pair-wise `IgnoreCollision` between sibling fragments runs once after the build completes — without it, the depenetration impulse on shared cell boundaries launches half the burst skyward at spawn. Fragments still collide with all non-fragment scene geometry.
 
 The default 5-second lifetime + 1-second dissolve fade matches LoL's "boom, debris, gone" cadence; the WebGL demo bumps these to 12 s + 1.2 s with `DissolveAfterSettle = true` so chunks come to rest before fading. Tune for your game.
 
@@ -351,23 +356,24 @@ This replicates what URP/Lit's editor inspector calls when you flip the Surface 
 
 ## What makes this robust
 
-- **Watertight Voronoi cells.** Cap polygons from earlier clip planes get re-clipped + re-tagged when later planes cross them; cut-edge intersections dedup by world position before chaining; multi-loop ChainEdges handles non-convex source meshes where one plane crosses the body in disjoint regions. The naive "clip the exterior, generate one cap per plane" pattern produces orphan geometry and see-through cells; this implementation seals around the entire convex intersection.
-- **Low per-impact GC.** All Voronoi allocation happens at bake time. The impact path looks up cached meshes + cooked PhysX hulls and instantiates prebuilt shapes. Progressive fragment build (`BUILD_BATCH_SIZE = 2` per `Update` tick) keeps the per-frame allocation cost bounded — a single 8-fragment burst with full physics doesn't spike past the 16 ms budget.
+- **Closed pieces.** Each cut is closed along its own outline, with its dents and holes, and caps from earlier planes are cut again by later ones. The volumes of the pieces add up to the volume of the whole. You can draw them with an ordinary material that hides back faces, and there is no hole to look through.
+- **Little work on impact.** All Voronoi allocation happens at bake time. The impact path looks up cached meshes and their collision shapes. On a processor slowed down six times, an 8-fragment burst with full physics takes 8 ms in its worst frame, and cutting it there as well would take 16. Only the very first one after the start takes about 50 ms, because shaders, trails and physics have to get going: let one thing break behind your loading screen, where the camera sees it.
 - **Two-submesh fragments.** Most fracture libraries paint the same material on the cuts as on the surface — the result reads as "weird seams". This system gives the cap faces their own submesh + normal, so a character's textured skin and the bloody interior render with the right shader for each.
-- **CPU simulation by default; optional Unity physics.** Default mode integrates gravity and tumble on the CPU with a cheap `y = -1` floor — zero scene interaction, no `Rigidbody`, no `Physics.Simulate`. Set `UseUnityPhysics = true` and each fragment gets a convex `MeshCollider` + `Rigidbody` so chunks bounce off any collider in the scene; pair-wise `IgnoreCollision` handles the depenetration impulse on shared cell boundaries that would otherwise launch half the burst skyward at spawn.
-- **Pre-cooked convex hulls.** When physics mode is on, `FragmentCache` runs `Physics.BakeMesh(convex: true)` on every fragment during the pre-bake worker frame. The cooked PhysX shape lives on the mesh; `MeshCollider.sharedMesh = cached.ColliderMeshes[i]` reuses it instead of paying for the hull-cook on the spawn frame. On dense source meshes this is the difference between a 5–10 ms hitch per fragment and zero.
+- **CPU simulation by default; optional Unity physics.** Default mode integrates gravity and tumble on the CPU with a cheap `y = -1` floor — zero scene interaction, no `Rigidbody`, no `Physics.Simulate`. Set `UseUnityPhysics = true` and each fragment gets a collider + `Rigidbody` so chunks bounce off any collider in the scene; pair-wise `IgnoreCollision` handles the depenetration impulse on shared cell boundaries that would otherwise launch half the burst skyward at spawn.
+- **Collision shapes before the hit.** `FragmentCache` decides for each fragment while the level loads: a cooked convex hull up to 100 corners, a box beyond that. And `FractureBurst` hands them over in the order that makes Unity take them as they are. A new `MeshCollider` helps itself to the mesh of a `MeshFilter` that's already there, and one that isn't convex yet cooks its mesh the other way first.
 - **Settle-aware dissolve with lifetime fallback.** `DissolveAfterSettle = true` waits for every fragment to come to rest for `SettleHoldDuration` before fading. If a fragment never settles (slides off a stage, bounces forever), the time-based fallback at `Lifetime − DissolveDuration` always fires so chunks fade rather than pop. Both paths drive the same `_BaseColor.a` 1 → 0 animation.
 - **`AnimationCurve` with linear tangents.** Trails use a noisy width curve with linear in/out tangents. Default smooth tangents would sand the bumps into invisible gentle waves; the verbose tangent setup is what makes trails read as "spurts".
 - **Quaternion derivative integration.** Each fragment's CPU-sim rotation integrates as `q + (½ω·dt) ⊗ q` rather than `Quaternion.Euler(angVel * dt)`. Keeps the simulation stable at high angular velocities and avoids gimbal-lock-style artefacts on tumbling fragments.
 - **Mobile knob.** `EnableTrails = false` skips the TrailRenderer setup entirely. Combined with `fragmentCount = 3` in your bake, you get a fragmenting effect that runs cleanly on lower-end Android.
 
-The whole runtime is ~1.7k lines of C# (`MeshFragmenter` + `FragmentCache` + `FractureBurst`) + ~220 lines of HLSL — small enough to read in one sitting. Half of the comments are documentation of the trade-offs.
+The whole runtime is ~2k lines of C# (`MeshFragmenter` + `FragmentCache` + `FractureBurst`) and no shader — small enough to read in one sitting. Half of the comments are documentation of the trade-offs.
 
 ## When NOT to use this
 
-- **Heavy stack of breakables.** Each fragment is a separate GameObject with its own MeshFilter + MeshRenderer. 8 fragments × 30 enemies dying in a wave = 240 GameObjects spawning in one frame — fine, but if you're shattering an entire stadium of breakables you'll want a custom indirect-instanced renderer.
+- **Heavy stack of breakables.** Each fragment is a separate GameObject with its own MeshFilter + MeshRenderer. Thirty enemies that burst in the same moment are 240 GameObjects within four frames: roughly 5 ms in each of them on a desktop, but 50 ms on a slow phone. For an entire stadium of breakables you'll want a custom indirect-instanced renderer.
 - **Re-fracturing fragments.** This is single-stage. The fragments don't break further on impact. Sub-fragmentation requires a CSG-aware fracturer (this one isn't) — try Obi or RayFire.
 - **Persistent debris.** The fade-then-destroy lifecycle is the design. `Lifetime` is configurable, but debris that stays on the ground forever needs a different system (LOD, batching, eventual cleanup) — fragments aren't combined, batched, or LOD'd.
+- **Prefabs made of several meshes.** `RequestPreBake` reads the first `SkinnedMeshRenderer` in the prefab, or else its first `MeshFilter`. A chest with a separate lid would lose the lid. Make one mesh of them first (`Mesh.CombineMeshes`) and hand it to `BakeSynchronous`, as the demo does in `DemoTarget.ResolveSourceMesh`. The whole outside gets one material.
 - **Non-URP pipelines.** The C# is pipeline-agnostic but the runtime material setup is URP-only. For Built-in / HDRP, wire your own transparent + Cull Off material with a `_BaseColor` alpha the burst can drive — the C# fade pass uses `mat.SetColor("_BaseColor", c)` and only assumes that property exists.
 
 ## Contributing
@@ -377,7 +383,7 @@ Issues and PRs welcome. The whole runtime is small enough to read in one sitting
 Areas where help is especially useful:
 
 - **HDRP / Built-in pipeline support.** Today the runtime material setup targets URP/Lit. An equivalent helper for HDRP/Lit (or a Built-in surface-shader path) would let consumers pick the same fade behaviour without rolling their own — the C# code is pipeline-agnostic, only `MaterialFactory.ConfigureFractureTransparent` needs alternates.
-- **Unit tests for `MeshFragmenter`.** A few canonical inputs (cube, sphere, irregular convex, concave) with expected fragment counts would catch regressions on the clip / cap math.
+- **More shapes for the tests.** `Assets/Tests/Editor` cuts a cube, a sphere, an L and a ring and adds up the volumes of the pieces (Test Runner, EditMode). If a mesh of yours breaks wrongly, it's the next test.
 - **Editor tool that bakes fragments to assets.** Useful for source-controlled determinism and avoiding the runtime bake entirely.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the PR checklist.

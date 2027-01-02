@@ -6,9 +6,9 @@ namespace MeshFracture
     /// <summary>One Voronoi cell of a fractured mesh.</summary>
     public struct FragmentResult
     {
-        /// <summary>Fragment mesh, recentered on its centroid.</summary>
+        /// <summary>Fragment mesh, recentered on its centroid. It has only the corners that it uses.</summary>
         public Mesh Mesh;
-        /// <summary>World-space centroid of the cell — where the fragment should be positioned.</summary>
+        /// <summary>The average of its corners, which is where the fragment belongs. From <see cref="MeshFragmenter.Fragment"/> it's in the source mesh's own space; <see cref="FractureBurst.Initialize"/> wants it in the world.</summary>
         public Vector3 Centroid;
     }
 
@@ -19,21 +19,18 @@ namespace MeshFracture
     /// faces from the cuts) — letting you assign separate materials so cuts
     /// look like fresh interior, not like exterior surface.
     ///
-    /// Watertightness contract: every emitted fragment is a closed
-    /// polyhedron — every cut edge is sealed by a cap polygon, and caps
-    /// from earlier planes are themselves clipped + capped by later planes
-    /// where the planes intersect inside the cell. The naive "clip the
-    /// exterior, generate one cap per plane" pattern leaves orphan cap
-    /// geometry past the cell boundary and fails to seal where two planes'
-    /// boundary lines meet; this implementation maintains a single
-    /// triangle list with per-triangle submesh tags and re-clips
-    /// everything against every plane so the seal closes around the
-    /// entire convex intersection.
+    /// Watertightness contract: if the source is closed, every fragment is
+    /// closed, too, with the front of every triangle on the outside, and
+    /// together the fragments have exactly the volume of the source. Caps from
+    /// earlier planes are clipped + capped by later planes, so there is one
+    /// triangle list with a submesh tag for each triangle, and everything in
+    /// it is re-clipped against every plane. A cut is closed along its own
+    /// outline: dents and holes stay open.
     ///
-    /// The algorithm is pure C#, deterministic from the input mesh + seed
-    /// position, and has no dependencies beyond <c>UnityEngine</c>. Suitable
-    /// for both runtime use (cheap enough at small <paramref name="count"/>)
-    /// and editor/build-time pre-baking via <see cref="FragmentCache"/>.
+    /// The algorithm is pure C# and has no dependencies beyond
+    /// <c>UnityEngine</c>. It cuts differently each time, because the seeds
+    /// are random. Cheap enough at runtime for a few pieces, and made for
+    /// pre-baking via <see cref="FragmentCache"/>.
     /// </summary>
     public static class MeshFragmenter
     {
@@ -47,7 +44,7 @@ namespace MeshFracture
         /// </summary>
         /// <param name="source">Input mesh. Read-only — not mutated.</param>
         /// <param name="count">Target number of fragments. Must be ≥ 2; smaller values return the source unchanged.</param>
-        /// <param name="center">Reference point used to seed the Voronoi distribution and to seed the RNG. Use the world-space pivot of the original mesh.</param>
+        /// <param name="center">Goes into the random seed, together with the time, and is the centroid if nothing can be cut.</param>
         /// <returns>Array of fragments. May be shorter than <paramref name="count"/> if some cells degenerate (sliver geometry, fully eroded by neighbours). Always non-empty — falls back to a single fragment containing the source mesh if every cell degenerates.</returns>
         public static FragmentResult[] Fragment(Mesh source, int count, Vector3 center)
         {
@@ -56,6 +53,12 @@ namespace MeshFracture
 
             var bounds = source.bounds;
             var seeds = GenerateSeeds(count, bounds, center);
+
+            // Corners of a cut that are closer than this are the same one: a
+            // tenth of a millimeter, less for things under two meters, and
+            // never less than a float can tell apart that far from the origin.
+            float near = Mathf.Min(1e-4f, 5e-5f * Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z)))
+                + 3e-7f * (bounds.center.magnitude + bounds.extents.magnitude);
 
             // Read source mesh data once.
             var srcVerts = source.vertices;
@@ -73,30 +76,30 @@ namespace MeshFracture
             if (srcUVs.Length      != srcVertCount) srcUVs      = new Vector2[srcVertCount];
             if (srcTangents.Length != srcVertCount) srcTangents = new Vector4[srcVertCount];
 
+            // Every cell starts with the whole mesh. Triangles carry a submesh
+            // tag (0 = exterior, 1 = cap) so caps from one plane get clipped +
+            // retagged correctly when later planes pass over them — the key
+            // property that makes the final fragment watertight.
+            var allVerts    = new List<Vector3>(srcVerts);
+            var allNorms    = new List<Vector3>(srcNorms);
+            var allUVs      = new List<Vector2>(srcUVs);
+            var allTangents = new List<Vector4>(srcTangents);
+            var allTris     = new List<int>(srcTris);
+            var allTags     = new List<byte>(new byte[srcTris.Length / 3]);   // TAG_EXTERIOR
+
             var results = new List<FragmentResult>();
+            var lines = new CutLines();
 
             for (int s = 0; s < seeds.Length; s++)
             {
-                // Per-cell working lists. Triangles carry a submesh tag
-                // (0 = exterior, 1 = cap) so caps from one plane get
-                // clipped + retagged correctly when later planes pass over
-                // them — the key property that makes the final fragment
-                // watertight.
-                var cellVerts    = new List<Vector3>(srcVerts);
-                var cellNorms    = new List<Vector3>(srcNorms);
-                var cellUVs      = new List<Vector2>(srcUVs);
-                var cellTangents = new List<Vector4>(srcTangents);
-
-                int srcTriCount = srcTris.Length / 3;
-                var cellTris    = new List<int>(srcTris.Length);
-                var cellTags    = new List<byte>(srcTriCount);
-                for (int t = 0; t < srcTris.Length; t += 3)
-                {
-                    cellTris.Add(srcTris[t]);
-                    cellTris.Add(srcTris[t + 1]);
-                    cellTris.Add(srcTris[t + 2]);
-                    cellTags.Add(TAG_EXTERIOR);
-                }
+                // The lists of this cell. ClipMeshByPlane only reads them and
+                // returns new ones, so all cells can share the first ones.
+                var cellVerts    = allVerts;
+                var cellNorms    = allNorms;
+                var cellUVs      = allUVs;
+                var cellTangents = allTangents;
+                var cellTris     = allTris;
+                var cellTags     = allTags;
 
                 bool cellValid = true;
 
@@ -128,42 +131,13 @@ namespace MeshFracture
                     cellTris     = clip.Tris;
                     cellTags     = clip.Tags;
 
-                    // Cap polygons on THIS plane. Cut edges accumulated
-                    // during the clip include cuts on the source surface
-                    // AND on any earlier-plane caps that this plane also
-                    // crossed — together they bound the cell's footprint
-                    // on the new plane. Multi-loop support handles
-                    // non-convex source meshes where the plane intersects
-                    // the body in disjoint regions; each region becomes
-                    // its own polygon.
-                    //
-                    // The dedup-by-position step is load-bearing: when a
-                    // source-exterior triangle and an earlier-plane cap
-                    // both straddle this plane, LerpVertex generates two
-                    // SEPARATE intersection vertices at the SAME world
-                    // position (the per-plane LerpCache keys by source
-                    // edge (a,b), not by position, and TriangulateCap
-                    // duplicates polygon verts to give caps their own
-                    // flat normals — so the source-exterior side hits
-                    // index A while the earlier-cap side hits index B).
-                    // Without merging A and B into one canonical index,
-                    // the cut-edge graph splits into disconnected chains
-                    // exactly where two clip planes meet the cell's
-                    // boundary; both chains fall below the 3-vertex
-                    // chaining floor; nothing seals the cut. Visible as
-                    // "the cube fractured but interior shows through" —
-                    // the user-reported symptom.
+                    // Close the cut. Its edges include cuts on the source
+                    // surface AND on any earlier-plane caps that this plane
+                    // also crossed — together they bound the cell's footprint
+                    // on the new plane.
                     if (clip.CutEdges.Count >= 6)
-                    {
-                        Vector3 capNormal = -planeNormal;
-                        var dedup = DedupCutEdgesByPosition(clip.CutEdges, cellVerts);
-                        var loops = ChainEdgesAll(dedup);
-                        for (int li = 0; li < loops.Count; li++)
-                        {
-                            TriangulateCap(loops[li], cellVerts, cellNorms, cellUVs, cellTangents,
-                                capNormal, cellTris, cellTags);
-                        }
-                    }
+                        CloseCut(clip.CutEdges, -planeNormal, near, lines,
+                            cellVerts, cellNorms, cellUVs, cellTangents, cellTris, cellTags);
                 }
 
                 if (!cellValid || cellTris.Count < 3) continue;
@@ -304,8 +278,18 @@ namespace MeshFracture
         // Plane clipping
         // =====================================================================
 
-        private struct ClipResult
+        private sealed class ClipResult
         {
+            // The mesh before the cut, read only.
+            public List<Vector3> SrcVerts;
+            public List<Vector3> SrcNorms;
+            public List<Vector2> SrcUVs;
+            public List<Vector4> SrcTangents;
+
+            // Where each of its corners is in the result, plus one. Zero
+            // stands for a corner that no triangle has asked for yet.
+            public int[] TakenAs;
+
             public List<Vector3> Verts;
             public List<Vector3> Norms;
             public List<Vector2> UVs;
@@ -314,15 +298,9 @@ namespace MeshFracture
             public List<byte>    Tags;     // 0 = exterior, 1 = cap; one entry per triangle
             public List<int>     CutEdges; // pairs of vertex indices on this plane's cut
 
-            // Edge → split-vertex cache. When two triangles share an edge
-            // that the clip plane crosses, each calls LerpVertex on the
-            // SAME (a,b) source pair — without this cache they'd allocate
-            // two different vertex indices at the same world point, and
-            // the resulting CutEdges graph would be disconnected
-            // (ChainEdges can't walk through duplicated split points and
-            // TriangulateCap returns empty → the "see-through cuts"
-            // symptom). Scoped per ClipResult so subsequent clip planes
-            // don't reuse stale entries from a previous plane's geometry.
+            // Edge → split-vertex cache. Two triangles that share an edge ask
+            // for the same split point, and it has to be the same vertex: with
+            // two in the same place, the cut's edges don't connect.
             public Dictionary<long, int> LerpCache;
         }
 
@@ -333,10 +311,16 @@ namespace MeshFracture
         {
             var result = new ClipResult
             {
-                Verts     = new List<Vector3>(verts),
-                Norms     = new List<Vector3>(norms),
-                UVs       = new List<Vector2>(uvs),
-                Tangents  = new List<Vector4>(tangents),
+                SrcVerts    = verts,
+                SrcNorms    = norms,
+                SrcUVs      = uvs,
+                SrcTangents = tangents,
+                TakenAs     = new int[verts.Count],
+
+                Verts     = new List<Vector3>(verts.Count),
+                Norms     = new List<Vector3>(verts.Count),
+                UVs       = new List<Vector2>(verts.Count),
+                Tangents  = new List<Vector4>(verts.Count),
                 Tris      = new List<int>(tris.Count),
                 Tags      = new List<byte>(tags.Count),
                 CutEdges  = new List<int>(),
@@ -361,9 +345,9 @@ namespace MeshFracture
 
                 if (aboveCount == 3)
                 {
-                    result.Tris.Add(i0);
-                    result.Tris.Add(i1);
-                    result.Tris.Add(i2);
+                    result.Tris.Add(Take(result, i0));
+                    result.Tris.Add(Take(result, i1));
+                    result.Tris.Add(Take(result, i2));
                     result.Tags.Add(tag);
                 }
                 else if (aboveCount == 0)
@@ -379,11 +363,34 @@ namespace MeshFracture
             return result;
         }
 
+        /// <summary>
+        /// Takes a corner of the source over into the result, once, and
+        /// returns where it is there. Only corners that a triangle still uses
+        /// get this far. If a piece kept the corners of the whole mesh, its
+        /// bounds would be those of the whole mesh, its centroid would sit in
+        /// the middle of the whole mesh, and so would its collider.
+        /// </summary>
+        private static int Take(ClipResult result, int i)
+        {
+            int at = result.TakenAs[i] - 1;
+            if (at >= 0) return at;
+
+            at = result.Verts.Count;
+            result.Verts.Add(result.SrcVerts[i]);
+            result.Norms.Add(result.SrcNorms[i]);
+            result.UVs.Add(result.SrcUVs[i]);
+            result.Tangents.Add(result.SrcTangents[i]);
+            result.TakenAs[i] = at + 1;
+            return at;
+        }
+
         private static void SplitTriangle(ClipResult result, byte tag,
             int i0, int i1, int i2, float d0, float d1, float d2,
             bool above0, bool above1, bool above2)
         {
-            // Arrange so that the lone vertex (alone on its side) is first.
+            // Arrange so that the lone vertex (alone on its side) is first. The
+            // other two follow in the triangle's own order, or the new
+            // triangles would show their back.
             int lone, pair1, pair2;
             float dLone, dPair1, dPair2;
             bool loneAbove;
@@ -397,8 +404,8 @@ namespace MeshFracture
             else if (above0 == above2)
             {
                 lone = i1; dLone = d1; loneAbove = above1;
-                pair1 = i0; dPair1 = d0;
-                pair2 = i2; dPair2 = d2;
+                pair1 = i2; dPair1 = d2;
+                pair2 = i0; dPair2 = d0;
             }
             else
             {
@@ -412,29 +419,30 @@ namespace MeshFracture
 
             if (loneAbove)
             {
-                result.Tris.Add(lone);
+                result.Tris.Add(Take(result, lone));
                 result.Tris.Add(intA);
                 result.Tris.Add(intB);
                 result.Tags.Add(tag);
-                // Cut edge points from intA to intB; CCW around the kept volume's
-                // boundary on the plane (consistent for the outward cap normal).
+                // The cut runs from intA to intB here. The cap on the other side
+                // of this edge needs it the other way round.
                 result.CutEdges.Add(intA);
                 result.CutEdges.Add(intB);
             }
             else
             {
-                result.Tris.Add(pair1);
-                result.Tris.Add(pair2);
+                int kept1 = Take(result, pair1);
+                int kept2 = Take(result, pair2);
+
+                result.Tris.Add(kept1);
+                result.Tris.Add(kept2);
                 result.Tris.Add(intB);
                 result.Tags.Add(tag);
 
-                result.Tris.Add(pair1);
+                result.Tris.Add(kept1);
                 result.Tris.Add(intB);
                 result.Tris.Add(intA);
                 result.Tags.Add(tag);
 
-                // Reversed direction so the cap polygon's boundary winding
-                // stays consistent with the loneAbove case.
                 result.CutEdges.Add(intB);
                 result.CutEdges.Add(intA);
             }
@@ -442,14 +450,9 @@ namespace MeshFracture
 
         private static int LerpVertex(ClipResult result, int a, int b, float da, float db)
         {
-            // Dedup by source-edge key: any triangle splitting the SAME
-            // edge (a,b) must reuse the same intersection vertex, or the
-            // cut-edge graph has unbridgeable gaps and ChainEdges can't
-            // assemble the cap polygon. Lerp(a,b,t) and Lerp(b,a,1-t)
-            // resolve to the same world position, and the symmetry of
-            // t = da/(da-db) ↔ db/(db-da) means the second caller would
-            // recompute the identical vertex anyway — caching just skips
-            // the alloc and hands back the existing index.
+            // Triangles that split the same edge (a,b) get the same vertex,
+            // whichever end they name first. Lerp(a,b,t) and Lerp(b,a,1-t) are
+            // the same place, so the second one finds it in the cache.
             long key = a < b
                 ? ((long)a << 32) | (uint)b
                 : ((long)b << 32) | (uint)a;
@@ -460,208 +463,485 @@ namespace MeshFracture
             t = Mathf.Clamp01(t);
 
             int newIdx = result.Verts.Count;
-            result.Verts.Add(Vector3.Lerp(result.Verts[a], result.Verts[b], t));
-            result.Norms.Add(Vector3.Lerp(result.Norms[a], result.Norms[b], t).normalized);
-            result.UVs.Add(Vector2.Lerp(result.UVs[a], result.UVs[b], t));
-
-            if (result.Tangents.Count > a && result.Tangents.Count > b)
-                result.Tangents.Add(Vector4.Lerp(result.Tangents[a], result.Tangents[b], t));
-            else
-                result.Tangents.Add(new Vector4(1, 0, 0, 1));
+            result.Verts.Add(Vector3.Lerp(result.SrcVerts[a], result.SrcVerts[b], t));
+            result.Norms.Add(Vector3.Lerp(result.SrcNorms[a], result.SrcNorms[b], t).normalized);
+            result.UVs.Add(Vector2.Lerp(result.SrcUVs[a], result.SrcUVs[b], t));
+            result.Tangents.Add(Vector4.Lerp(result.SrcTangents[a], result.SrcTangents[b], t));
 
             result.LerpCache[key] = newIdx;
             return newIdx;
         }
 
         // =====================================================================
-        // Cap triangulation (fan over each chained polygon)
+        // Closing a cut
         // =====================================================================
 
         /// <summary>
-        /// Triangulate one closed cap polygon and append the cap triangles
-        /// (with TAG_CAP) directly into the running cell tris/tags lists.
-        /// Vertices duplicated with the cap normal so lighting on the cut
-        /// face stays flat instead of lerping into the original surface
-        /// normals.
+        /// One closed line on the plane of a cut: the corners of the cap along
+        /// it, and where they are on the plane.
         /// </summary>
-        private static void TriangulateCap(
-            List<int> polygon,
+        private sealed class Loop
+        {
+            public readonly List<int>     Corners;
+            public readonly List<Vector2> At;
+
+            public Loop(int count) { Corners = new List<int>(count); At = new List<Vector2>(count); }
+
+            /// <summary>Above zero for an outline that faces out of the piece, below zero for a hole in one.</summary>
+            public float Area()
+            {
+                float sum = 0f;
+                for (int i = 0, j = At.Count - 1; i < At.Count; j = i++)
+                    sum += At[j].x * At[i].y - At[i].x * At[j].y;
+                return sum * 0.5f;
+            }
+
+            public void TurnRound() { Corners.Reverse(); At.Reverse(); }
+
+            public bool Contains(Vector2 p)
+            {
+                bool inside = false;
+                for (int i = 0, j = At.Count - 1; i < At.Count; j = i++)
+                    if (At[i].y > p.y != At[j].y > p.y
+                        && p.x < (At[j].x - At[i].x) * (p.y - At[i].y) / (At[j].y - At[i].y) + At[i].x)
+                        inside = !inside;
+                return inside;
+            }
+        }
+
+        /// <summary>
+        /// Fills the cut of one plane with triangles (TAG_CAP). Most cuts are a
+        /// single convex line. But a plane through a body and its raised arm
+        /// cuts a line with a dent, one through both legs cuts two lines, and
+        /// one through a pipe cuts a line with a hole. The cap leaves dents
+        /// and holes open.
+        ///
+        /// Its corners are new ones with the plane's normal, so lighting on the
+        /// cut face stays flat instead of lerping into the surface around it.
+        /// </summary>
+        private static void CloseCut(
+            List<int> cutEdges, Vector3 capNormal, float near, CutLines lines,
             List<Vector3> verts, List<Vector3> norms, List<Vector2> uvs, List<Vector4> tangents,
-            Vector3 capNormal,
             List<int> outTris, List<byte> outTags)
         {
-            if (polygon == null || polygon.Count < 3) return;
+            // The plane's own two axes, turned so that a loop with a positive
+            // area shows its front to the outside.
+            Vector3 axisX = Vector3.Cross(capNormal,
+                Mathf.Abs(capNormal.x) > 0.6f ? Vector3.up : Vector3.right).normalized;
+            Vector3 axisY = Vector3.Cross(capNormal, axisX);
 
-            // Enforce winding so the cap front-face points along capNormal.
-            // ChainEdgesAll's walk order can yield CW or CCW polygon winding
-            // depending on traversal, and a downstream Cull Back shader on
-            // the cap submesh would back-face cull the wrong half. Fan tris
-            // share the first triangle's winding for any convex polygon,
-            // so testing one is enough.
-            Vector3 a = verts[polygon[0]];
-            Vector3 b = verts[polygon[1]];
-            Vector3 c = verts[polygon[2]];
-            if (Vector3.Dot(Vector3.Cross(b - a, c - a), capNormal) < 0f)
-                polygon.Reverse();
-
-            // Duplicate vertices so the cap carries its own (flat) normal —
-            // sharing exterior verts would cause the cap face's lighting to
-            // smooth into the original surface normals.
-            var capIndices = new List<int>(polygon.Count);
-            for (int i = 0; i < polygon.Count; i++)
+            lines.Read(cutEdges, verts, axisX, axisY, near);
+            var outlines = lines.Walk();
+            List<Loop> holes = null;
+            for (int l = 0; l < outlines.Count; l++)
             {
-                int srcIdx = polygon[i];
-                int newIdx = verts.Count;
-                verts.Add(verts[srcIdx]);
-                norms.Add(capNormal);
-                uvs.Add(uvs[srcIdx]);
-                tangents.Add(tangents.Count > srcIdx ? tangents[srcIdx] : new Vector4(1, 0, 0, 1));
-                capIndices.Add(newIdx);
-            }
+                var loop = outlines[l];
+                for (int i = 0; i < loop.Corners.Count; i++)
+                {
+                    int src = loop.Corners[i];
+                    loop.Corners[i] = verts.Count;
+                    verts.Add(verts[src]);
+                    norms.Add(capNormal);
+                    uvs.Add(uvs[src]);
+                    tangents.Add(tangents[src]);
+                }
 
-            // Fan triangulation. Voronoi cell caps are convex by construction
-            // (intersection of a plane with a convex region is convex), and
-            // even non-convex source meshes produce convex sub-polygons per
-            // cell after multi-plane clipping.
-            for (int i = 1; i < capIndices.Count - 1; i++)
-            {
-                outTris.Add(capIndices[0]);
-                outTris.Add(capIndices[i]);
-                outTris.Add(capIndices[i + 1]);
-                outTags.Add(TAG_CAP);
+                if (loop.Area() >= 0f) continue;
+                if (holes == null) holes = new List<Loop>();
+                holes.Add(loop);
+                outlines.RemoveAt(l--);
             }
+            if (holes != null) PutHolesIn(outlines, holes);
+
+            for (int i = 0; i < outlines.Count; i++) Triangulate(outlines[i], outTris, outTags);
         }
 
         /// <summary>
-        /// Merge cut-edge vertices that occupy the same world position into
-        /// a single canonical index. Required because TriangulateCap
-        /// duplicates polygon vertices to carry the cap's flat normal —
-        /// duplicated verts and their source-mesh originals coincide in
-        /// world space but hold different indices, so when a later clip
-        /// plane crosses both an exterior triangle and an earlier cap at
-        /// the same intersection point, the per-plane LerpCache (keyed on
-        /// the source EDGE, not on position) hands out two distinct
-        /// intersection vertices. The cut-edge graph then splits into
-        /// disjoint chains exactly where two planes' boundary lines meet
-        /// the cell, both below the 3-vertex chaining threshold, and the
-        /// cap goes un-sealed. Position-based dedup before
-        /// <see cref="ChainEdgesAll"/> reconnects them into one polygon.
+        /// Opens every hole to the outline around it: in to the hole, once
+        /// round it, and back the same way. Then the outline alone describes
+        /// what there is to fill.
         /// </summary>
-        private static List<int> DedupCutEdgesByPosition(List<int> cutEdges, List<Vector3> verts)
+        private static void PutHolesIn(List<Loop> outlines, List<Loop> holes)
         {
-            // Tight epsilon — these are intersections of a plane with the
-            // SAME edge geometry, so any two coincident points are exactly
-            // equal in IEEE-754 double precision and within ~1e-6 in
-            // single. 1e-8 in squared-distance terms tolerates clamp01
-            // round-off without falsely merging legitimately distinct
-            // vertices on a mesh-scale cell.
-            const float epsSq = 1e-8f;
-
-            // Collect the unique vertex indices used by cut edges. The
-            // canonical map then assigns each to either itself (first
-            // occurrence at its position) or to the earlier index whose
-            // position matches.
-            var unique = new HashSet<int>();
-            for (int i = 0; i < cutEdges.Count; i++) unique.Add(cutEdges[i]);
-
-            var canonical = new Dictionary<int, int>(unique.Count);
-            // Parallel arrays of (canonicalIdx, position) — small N (cut
-            // edges per plane is typically <30 even for dense meshes), so
-            // a linear scan is faster than a spatial hash and avoids the
-            // bin-boundary edge-case where two points sit on opposite sides
-            // of the hash cell.
-            var positions = new List<Vector3>(unique.Count);
-            var positionIdx = new List<int>(unique.Count);
-
-            foreach (var idx in unique)
+            int solid = outlines.Count;
+            for (int h = 0; h < holes.Count; h++)
             {
-                Vector3 p = verts[idx];
-                int matched = -1;
-                for (int i = 0; i < positions.Count; i++)
+                var hole = holes[h];
+                Loop around = null;
+                float least = float.MaxValue;
+                for (int i = 0; i < solid; i++)
                 {
-                    if ((positions[i] - p).sqrMagnitude < epsSq)
-                    {
-                        matched = positionIdx[i];
-                        break;
-                    }
+                    float area = outlines[i].Area();
+                    if (area < least && outlines[i].Contains(hole.At[0])) { around = outlines[i]; least = area; }
                 }
-                if (matched >= 0)
-                {
-                    canonical[idx] = matched;
-                }
-                else
-                {
-                    canonical[idx] = idx;
-                    positions.Add(p);
-                    positionIdx.Add(idx);
-                }
+
+                if (around != null && OpenTo(around, hole, holes, h)) continue;
+
+                // A hole in nothing: the source isn't closed there, or its
+                // triangles don't agree on which side is outside.
+                hole.TurnRound();
+                outlines.Add(hole);
+            }
+        }
+
+        private static bool OpenTo(Loop outline, Loop hole, List<Loop> holes, int firstLeft)
+        {
+            int from = 0;
+            for (int i = 1; i < hole.At.Count; i++) if (hole.At[i].x > hole.At[from].x) from = i;
+            Vector2 a = hole.At[from];
+
+            // The nearest corner of the outline with nothing in between.
+            int to = -1;
+            float nearest = float.MaxValue;
+            for (int i = 0; i < outline.At.Count; i++)
+            {
+                float d = (outline.At[i] - a).sqrMagnitude;
+                if (d >= nearest || !Sees(a, outline.At[i], outline)) continue;
+                bool free = true;
+                for (int k = firstLeft; k < holes.Count && free; k++) free = Sees(a, outline.At[i], holes[k]);
+                if (free) { to = i; nearest = d; }
+            }
+            if (to < 0) return false;
+
+            int n = hole.Corners.Count;
+            var corners = new List<int>(n + 2);
+            var at = new List<Vector2>(n + 2);
+            for (int i = 0; i <= n; i++)
+            {
+                corners.Add(hole.Corners[(from + i) % n]);
+                at.Add(hole.At[(from + i) % n]);
+            }
+            corners.Add(outline.Corners[to]);
+            at.Add(outline.At[to]);
+            outline.Corners.InsertRange(to + 1, corners);
+            outline.At.InsertRange(to + 1, at);
+            return true;
+        }
+
+        /// <summary>True if the way from a to b neither crosses the loop nor runs over one of its corners.</summary>
+        private static bool Sees(Vector2 a, Vector2 b, Loop loop)
+        {
+            var at = loop.At;
+            float tiny = (b - a).sqrMagnitude * 1e-6f;
+            for (int i = 0, j = at.Count - 1; i < at.Count; j = i++)
+            {
+                Vector2 p = at[j], q = at[i];
+                bool qIsEnd = Same(q, a) || Same(q, b);
+                if (!qIsEnd && Mathf.Abs(Turn(a, b, q)) <= tiny
+                    && (q.x - a.x) * (q.x - b.x) + (q.y - a.y) * (q.y - b.y) < 0f) return false;
+                if (qIsEnd || Same(p, a) || Same(p, b)) continue;
+                if (Turn(a, b, p) > 0f != Turn(a, b, q) > 0f && Turn(p, q, a) > 0f != Turn(p, q, b) > 0f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Corners in the same place have been made one before, so they match to the last bit.</summary>
+        private static bool Same(Vector2 a, Vector2 b) => a.x == b.x && a.y == b.y;
+
+        /// <summary>Twice the area of the triangle. Above zero if the way from a over b to c turns left.</summary>
+        private static float Turn(Vector2 a, Vector2 b, Vector2 c)
+            => (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+
+        /// <summary>
+        /// Fills one outline. A convex one gets a fan. One with dents is filled
+        /// from its tips inward ("ear clipping"): a corner is cut off where no
+        /// other corner is in the way, until three are left.
+        /// </summary>
+        private static void Triangulate(Loop loop, List<int> outTris, List<byte> outTags)
+        {
+            var at = loop.At;
+            int n = at.Count;
+
+            // What counts as straight. The corners of a cut lie on the edges of
+            // the mesh, so many of them are in the middle of a straight line.
+            Vector2 min = at[0], max = at[0];
+            for (int i = 1; i < n; i++)
+            {
+                min = new Vector2(Mathf.Min(min.x, at[i].x), Mathf.Min(min.y, at[i].y));
+                max = new Vector2(Mathf.Max(max.x, at[i].x), Mathf.Max(max.y, at[i].y));
+            }
+            float straight = (max - min).sqrMagnitude * 1e-7f;
+
+            bool convex = true;
+            for (int i = 0; i < n && convex; i++)
+                convex = Turn(at[i], at[(i + 1) % n], at[(i + 2) % n]) >= -straight;
+            if (convex)
+            {
+                for (int i = 1; i < n - 1; i++) AddCap(loop, 0, i, i + 1, outTris, outTags);
+                return;
             }
 
-            var result = new List<int>(cutEdges.Count);
-            for (int i = 0; i < cutEdges.Count; i++)
-                result.Add(canonical[cutEdges[i]]);
-            return result;
+            var prev = new int[n];
+            var next = new int[n];
+            for (int i = 0; i < n; i++) { prev[i] = (i + n - 1) % n; next[i] = (i + 1) % n; }
+
+            int left = n, tried = 0, tip = 0;
+            while (left > 3)
+            {
+                int a = prev[tip], b = tip, c = next[tip];
+                // After a whole round without a free tip, any corner has to do:
+                // a line that crosses itself still gets closed.
+                if (tried < left && !IsFree(at, prev, next, a, b, c, straight)) { tried++; tip = c; continue; }
+
+                AddCap(loop, a, b, c, outTris, outTags);
+                next[a] = c;
+                prev[c] = a;
+                left--;
+                tried = 0;
+                tip = next[c];
+            }
+            AddCap(loop, prev[tip], tip, next[tip], outTris, outTags);
+        }
+
+        /// <summary>Can this corner go? A straight one always, a dent never, and a tip if no other dent is inside its triangle.</summary>
+        private static bool IsFree(List<Vector2> at, int[] prev, int[] next, int a, int b, int c, float straight)
+        {
+            float turn = Turn(at[a], at[b], at[c]);
+            if (Mathf.Abs(turn) <= straight) return true;
+            if (turn < 0f) return false;
+
+            for (int i = next[c]; i != a; i = next[i])
+            {
+                Vector2 p = at[i];
+                if (Turn(at[prev[i]], p, at[next[i]]) > straight) continue;   // a tip itself: whatever reaches into the triangle has a dent in it
+                if (Same(p, at[a]) || Same(p, at[b]) || Same(p, at[c])) continue;
+                if (Turn(at[a], at[b], p) >= 0f && Turn(at[b], at[c], p) >= 0f && Turn(at[c], at[a], p) >= 0f) return false;
+            }
+            return true;
+        }
+
+        private static void AddCap(Loop loop, int a, int b, int c, List<int> outTris, List<byte> outTags)
+        {
+            outTris.Add(loop.Corners[a]);
+            outTris.Add(loop.Corners[b]);
+            outTris.Add(loop.Corners[c]);
+            outTags.Add(TAG_CAP);
         }
 
         /// <summary>
-        /// Walk the cut-edge graph and return ALL closed loops. Necessary
-        /// because non-convex source meshes can produce multiple disjoint
-        /// boundary polygons when a single clip plane crosses several
-        /// disconnected regions of the body. The previous single-loop
-        /// implementation left every loop after the first un-capped, which
-        /// shows up as orphan edges + see-through holes in the fragment.
+        /// The lines that a cut leaves on its plane. A mesh in n pieces has
+        /// n * (n - 1) cuts, so there is one of these for all of them, and its
+        /// arrays are used again.
         /// </summary>
-        private static List<List<int>> ChainEdgesAll(List<int> cutEdges)
+        private sealed class CutLines
         {
-            var loops = new List<List<int>>();
-            if (cutEdges.Count < 6) return loops;
+            // The corners, by number. Vertices in the same place are one corner.
+            private int     corners;
+            private float[] x = new float[128], y = new float[128];
+            private int[]   vertex   = new int[128];   // one of the vertices there
+            private int[]   firstOut = new int[128];   // the edges that leave it: this one, then nextOut
+            private int[]   firstIn  = new int[128];   // the edges that arrive: this one, then nextIn
+            private int[]   more     = new int[128];   // how many more leave than arrive
+            private int[]   place    = new int[128];   // where it is in the chain, plus one
+            private int[]   chain    = new int[128];
 
-            // Build undirected adjacency. Each edge contributes both
-            // directions — closed convex polygons land at exactly two
-            // neighbours per vertex, so the walk picks up the loop cleanly.
-            var adj = new Dictionary<int, List<int>>();
-            for (int i = 0; i < cutEdges.Count; i += 2)
+            // The edges, in the direction in which the cap needs them: against
+            // those of the triangles that were kept.
+            private int    edges;
+            private int[]  from = new int[128], to = new int[128], nextOut = new int[128], nextIn = new int[128];
+            private bool[] used = new bool[128];
+
+            private int[] cornerOf = new int[1024];    // vertex → corner, plus one
+
+            private readonly List<Loop> loops = new List<Loop>();
+            private readonly List<List<int>> open = new List<List<int>>();   // lines with two ends
+
+            public void Read(List<int> cutEdges, List<Vector3> verts, Vector3 axisX, Vector3 axisY, float near)
             {
-                int a = cutEdges[i], b = cutEdges[i + 1];
-                if (!adj.TryGetValue(a, out var listA)) { listA = new List<int>(2); adj[a] = listA; }
-                if (!adj.TryGetValue(b, out var listB)) { listB = new List<int>(2); adj[b] = listB; }
-                listA.Add(b);
-                listB.Add(a);
-            }
-
-            var visited = new HashSet<int>();
-            // Iterate over the recorded edge list (stable order) rather than
-            // the dictionary key order, so the same input reliably produces
-            // the same loop start vertex — useful for deterministic bakes.
-            for (int seedIdx = 0; seedIdx < cutEdges.Count; seedIdx += 2)
-            {
-                int start = cutEdges[seedIdx];
-                if (visited.Contains(start)) continue;
-
-                var chain = new List<int>();
-                int current = start;
-                chain.Add(current);
-                visited.Add(current);
-
-                int safety = cutEdges.Count;  // can't run longer than total edges
-                while (safety-- > 0)
+                int ends = cutEdges.Count;
+                if (ends > x.Length)
                 {
-                    if (!adj.TryGetValue(current, out var neighbours)) break;
-                    int next = -1;
-                    for (int i = 0; i < neighbours.Count; i++)
+                    int room = ends * 2;
+                    x = new float[room]; y = new float[room];
+                    vertex = new int[room]; firstOut = new int[room]; firstIn = new int[room];
+                    more = new int[room]; place = new int[room]; chain = new int[room];
+                    from = new int[room]; to = new int[room]; nextOut = new int[room]; nextIn = new int[room];
+                    used = new bool[room];
+                }
+                if (verts.Count > cornerOf.Length) cornerOf = new int[verts.Count * 2];
+
+                // When a source-exterior triangle and an earlier-plane cap both
+                // straddle this plane, LerpVertex makes two vertices in the same
+                // place (it can only know that two triangles share an edge, and
+                // these don't). Without merging them, the cut falls apart into
+                // open lines exactly where two planes meet.
+                corners = 0;
+                Vector3 origin = verts[cutEdges[0]];
+                for (int i = 0; i < ends; i++)
+                {
+                    int v = cutEdges[i];
+                    if (cornerOf[v] != 0) continue;
+
+                    Vector3 p = verts[v] - origin;
+                    float px = Vector3.Dot(p, axisX), py = Vector3.Dot(p, axisY);
+                    int c = 0;
+                    for (; c < corners; c++)
                     {
-                        if (!visited.Contains(neighbours[i])) { next = neighbours[i]; break; }
+                        float dx = x[c] - px;
+                        if (dx > near || dx < -near) continue;
+                        float dy = y[c] - py;
+                        if (dx * dx + dy * dy < near * near) break;
                     }
-                    if (next == -1) break;
-                    chain.Add(next);
-                    visited.Add(next);
-                    current = next;
+                    if (c == corners)
+                    {
+                        x[c] = px;
+                        y[c] = py;
+                        vertex[c] = v;
+                        firstOut[c] = firstIn[c] = -1;
+                        more[c] = place[c] = 0;
+                        corners++;
+                    }
+                    cornerOf[v] = c + 1;
                 }
 
-                if (chain.Count >= 3) loops.Add(chain);
+                edges = ends / 2;
+                for (int e = 0; e < edges; e++)
+                {
+                    int a = cornerOf[cutEdges[2 * e + 1]] - 1, b = cornerOf[cutEdges[2 * e]] - 1;
+                    from[e] = a;
+                    to[e] = b;
+                    used[e] = a == b;
+                    if (used[e]) continue;
+
+                    more[a]++;
+                    more[b]--;
+                    // Two edges with the same ends and opposite directions are
+                    // the seam between two parts that touch: there is material
+                    // on both sides.
+                    int opposite = firstOut[b];
+                    while (opposite >= 0 && (used[opposite] || to[opposite] != a)) opposite = nextOut[opposite];
+                    if (opposite >= 0) { used[e] = used[opposite] = true; continue; }
+
+                    nextOut[e] = firstOut[a]; firstOut[a] = e;
+                    nextIn[e]  = firstIn[b];  firstIn[b]  = e;
+                }
+
+                for (int i = 0; i < ends; i++) cornerOf[cutEdges[i]] = 0;
             }
 
-            return loops;
+            /// <summary>
+            /// Walks along the edges and returns the closed lines: an outline
+            /// with a positive area, a hole with a negative one. Their corners
+            /// are still vertices of the surface.
+            ///
+            /// Lines can meet, where parts of a model touch or where a body
+            /// touches itself. There the walk turns as far left as it can, which
+            /// keeps it on the same piece of material, and a corner that it
+            /// reaches for the second time ends a loop of its own.
+            /// </summary>
+            public List<Loop> Walk()
+            {
+                loops.Clear();
+                // Where the source has a gap, its line has a beginning and an
+                // end. Those first, from the beginning.
+                for (int pass = 0; pass < 2; pass++)
+                for (int first = 0; first < edges; first++)
+                {
+                    if (used[first] || (pass == 0 && more[from[first]] <= 0)) continue;
+
+                    int at = from[first], next = first, length = 1;
+                    chain[0] = at;
+                    place[at] = 1;
+                    while (next >= 0)
+                    {
+                        used[next] = true;
+                        int before = at;
+                        at = to[next] != at ? to[next] : from[next];
+
+                        int been = place[at] - 1;
+                        if (been >= 0)
+                        {
+                            Close(been, length);
+                            while (length > been + 1) place[chain[--length]] = 0;
+                        }
+                        else
+                        {
+                            chain[length++] = at;
+                            place[at] = length;
+                        }
+
+                        next = Leftmost(firstOut, nextOut, to, before, at);
+                        // A source whose triangles don't agree on a direction.
+                        if (next < 0) next = Leftmost(firstIn, nextIn, from, before, at);
+                    }
+
+                    if (length > 1)     // it never came back
+                    {
+                        var line = new List<int>(length);
+                        for (int i = 0; i < length; i++) line.Add(chain[i]);
+                        open.Add(line);
+                    }
+                    while (length > 0) place[chain[--length]] = 0;
+                }
+                if (open.Count > 0) JoinOpenLines();
+                return loops;
+            }
+
+            /// <summary>Makes a loop of this part of the chain.</summary>
+            private void Close(int start, int end)
+            {
+                if (end - start < 3) return;
+                var loop = new Loop(end - start);
+                for (int i = start; i < end; i++)
+                {
+                    int c = chain[i];
+                    loop.Corners.Add(vertex[c]);
+                    loop.At.Add(new Vector2(x[c], y[c]));
+                }
+                loops.Add(loop);
+            }
+
+            /// <summary>
+            /// Closes the gaps of the source with straight lines, the shortest
+            /// first. A plank without its two end faces, cut along its length,
+            /// leaves two lines. Each one's end belongs to the other's start,
+            /// not to its own at the far end of the plank.
+            /// </summary>
+            private void JoinOpenLines()
+            {
+                while (open.Count > 0)
+                {
+                    int a = 0, b = 0;
+                    float least = float.MaxValue;
+                    for (int i = 0; i < open.Count; i++)
+                    for (int j = 0; j < open.Count; j++)
+                    {
+                        int end = open[i][open[i].Count - 1], start = open[j][0];
+                        float dx = x[start] - x[end], dy = y[start] - y[end], d = dx * dx + dy * dy;
+                        if (d < least) { least = d; a = i; b = j; }
+                    }
+
+                    if (a != b) open[a].AddRange(open[b]);
+                    else
+                    {
+                        open[a].CopyTo(chain);
+                        Close(0, open[a].Count);
+                    }
+                    open.RemoveAt(b);
+                }
+            }
+
+            private int Leftmost(int[] firstAt, int[] nextAt, int[] end, int before, int at)
+            {
+                int best = -1;
+                float most = float.MinValue;
+                for (int e = firstAt[at]; e >= 0; e = nextAt[e])
+                {
+                    if (used[e]) continue;
+                    if (best < 0) { best = e; continue; }   // nearly always the only one, and then it needs no angle
+                    if (most == float.MinValue) most = Left(before, at, end[best]);
+                    float left = Left(before, at, end[e]);
+                    if (left > most) { best = e; most = left; }
+                }
+                return best;
+            }
+
+            /// <summary>How far does the way turn left at b?</summary>
+            private float Left(int a, int b, int c)
+            {
+                float ux = x[b] - x[a], uy = y[b] - y[a], vx = x[c] - x[b], vy = y[c] - y[b];
+                return Mathf.Atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+            }
         }
     }
 }

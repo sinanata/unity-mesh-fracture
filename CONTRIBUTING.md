@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for considering a contribution. This project is small (~1.7k lines C# + ~220 lines HLSL) and intentionally so — every line earns its keep against the demo scene, against the live game, or against a documented Unity quirk. Read the existing files before adding new ones; half of the comments are documentation.
+Thanks for considering a contribution. This project is small (~1.8k lines of C#, no shader) and intentionally so — every line earns its keep against the demo scene, against the live game, or against a documented Unity quirk. Read the existing files before adding new ones; half of the comments are documentation.
 
 ## Ground rules
 
@@ -34,6 +34,7 @@ Thanks for considering a contribution. This project is small (~1.7k lines C# + ~
 
 - [ ] Simple demo still works end-to-end (drop `MeshFractureDemo` on a Cube, press Space, fragments fall, fade, gone at lifetime end).
 - [ ] WebGL demo still builds + works (`Tools\Build\Build-Demo.ps1 -Serve`) — click-to-fracture, sliders, fracture-all / restore-all, mobile flip below 768 px.
+- [ ] If you touched `MeshFragmenter`: the tests in `Assets/Tests/Editor` pass (Window > General > Test Runner, EditMode). The demos draw both sides of every triangle, so they don't show a hole or a flipped face.
 - [ ] No new `using LeapOfLegends.*` or other product-specific imports.
 - [ ] Comments answer *why*, not *what*.
 - [ ] If you touched the URP/Lit transparent setup (`MaterialFactory.ConfigureFractureTransparent` or the inline copy in `MeshFractureDemo.cs`): ZWrite stays ON. ZWrite Off + Cull Off lets back-face-lit triangles win the depth race — presents as "see-through to interior" on solid chunks.

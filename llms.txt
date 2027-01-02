@@ -1,6 +1,6 @@
 # Unity Mesh Fracture
 
-> Drop-in Voronoi mesh fracturing for Unity 6 + URP. Pure-C# fragmentation (zero dependencies beyond UnityEngine), watertight two-submesh fragments with cooked convex hulls, optional Unity-physics bouncing, and an alpha-fade dissolve — with a load-time pre-bake cache so the O(n²) Voronoi step happens on a loading screen, not at the moment of impact. Namespace `MeshFracture`, MIT licensed. Battle-tested in the shipping cross-platform game Leap of Legends.
+> Drop-in Voronoi mesh fracturing for Unity 6 + URP. Pure-C# fragmentation (zero dependencies beyond UnityEngine), watertight two-submesh fragments, optional Unity physics, and an alpha-fade dissolve — with a load-time pre-bake cache so the O(n²) Voronoi step happens on a loading screen, not at the moment of impact. Namespace `MeshFracture`, MIT licensed. Battle-tested in the shipping cross-platform game Leap of Legends.
 
 Needs Unity 6 (6000.x or newer) and URP. The C# is pipeline-agnostic; only the runtime material setup is URP-specific. "Burst" in this repo is the `FractureBurst` explosion component, not Unity's Burst compiler — the runtime is single-threaded managed C# with no Jobs / Collections / Mathematics dependency. Bake at load with `FragmentCache.RequestPreBake`, look up at impact with `FragmentCache.TryGet`, spawn a `FractureBurst`.
 

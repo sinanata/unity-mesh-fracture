@@ -7,10 +7,10 @@ namespace MeshFracture
     /// <summary>
     /// Pre-bakes Voronoi mesh fragments off the hot path. Voronoi
     /// fragmentation cost is O(n²) in fragment count and runs entirely on the
-    /// CPU — at 8 fragments per character, profiling shows 3–9 ms spikes on
-    /// desktop and proportionally worse on mobile. Doing the work at
-    /// game-start (or first-load time) instead of at the moment of impact
-    /// turns destruction into a cheap mesh swap.
+    /// CPU — 8 fragments of a 1,600-triangle character take about 2 ms on a
+    /// desktop and 10 ms on a slow phone, 16 take three times as long. Doing
+    /// the work at game-start (or first-load time) instead of at the moment
+    /// of impact turns destruction into a cheap mesh swap.
     ///
     /// Pattern: queue once per <c>(modelId, fragmentCount)</c> pair via
     /// <see cref="RequestPreBake"/>. The worker reads the prefab's bind-pose
@@ -27,13 +27,13 @@ namespace MeshFracture
         {
             /// <summary>Fragment meshes (shared, treat as read-only).</summary>
             public Mesh[] Meshes;
-            /// <summary>Local-space centroids relative to <see cref="MeshCenter"/>.</summary>
+            /// <summary>Where each piece belongs around <see cref="MeshCenter"/>, already turned by <see cref="MeshRotation"/>. In the world that's <c>middle + LocalCentroids[i] - MeshCenter</c>, and <c>middle</c> is <c>t.position + t.rotation * MeshCenter</c> for the transform of the renderer that was cut.</summary>
             public Vector3[] LocalCentroids;
-            /// <summary>Centroid of the source mesh's bounds. Subtract from a world-space death position to get the offset to apply to every centroid.</summary>
+            /// <summary>Center of the source mesh's bounds, in the mesh's own space.</summary>
             public Vector3 MeshCenter;
             /// <summary>Rotation the source SkinnedMeshRenderer was authored with — apply when spawning fragments so they inherit the model's facing.</summary>
             public Quaternion MeshRotation;
-            /// <summary>Position-deduped collider meshes paired one-to-one with <see cref="Meshes"/>, with their convex-hull collision data already cooked via <see cref="UnityEngine.Physics.BakeMesh"/>. When a consumer assigns one of these to <c>MeshCollider.sharedMesh</c> with <c>convex = true</c>, Unity reuses the cached PhysX shape instead of running the cook on the spawn frame — that's the difference between a 5–10 ms hitch per fragment at fracture time and zero. Always non-null when produced by <see cref="RequestPreBake"/> or <see cref="BakeSynchronous"/>; consumers checking length should still null-guard for safety.</summary>
+            /// <summary>One mesh for the collider of each piece, in the order of <see cref="Meshes"/>. Up to 100 corners it's the piece without its double corners, cooked as a convex shape: give it to a <c>MeshCollider</c> (<c>convex = true</c> first, then <c>sharedMesh</c>) and Unity takes that shape as it is. With more corners it's the visible mesh itself, and nothing is cooked: take a <c>BoxCollider</c>. <see cref="FractureBurst"/> does both for you.</summary>
             public Mesh[] ColliderMeshes;
         }
 
@@ -139,7 +139,7 @@ namespace MeshFracture
             for (int i = 0; i < fragments.Length; i++)
             {
                 data.Meshes[i] = fragments[i].Mesh;
-                data.LocalCentroids[i] = fragments[i].Centroid;
+                data.LocalCentroids[i] = center + meshRotation * (fragments[i].Centroid - center);
                 data.ColliderMeshes[i] = BuildAndBakeColliderMesh(fragments[i].Mesh);
             }
             s_cache[key] = data;
@@ -147,91 +147,77 @@ namespace MeshFracture
         }
 
         /// <summary>
-        /// Position-dedups the fragment's vertex array into a separate Mesh
-        /// suitable for use as a convex MeshCollider source, then runs
-        /// <see cref="UnityEngine.Physics.BakeMesh"/> with <c>convex = true</c>
-        /// so the cooked PhysX hull is cached on the mesh. When a consumer
-        /// later assigns this mesh to a MeshCollider Unity reuses that cooked
-        /// shape — zero hitch at spawn time.
+        /// A piece with more corners than this takes a BoxCollider. The convex
+        /// hull of N points has up to 2N-4 triangles, and Unity stops at 256:
+        /// 100 corners stay safely under that. Most pieces of anything rounder
+        /// than a crate have more.
+        /// </summary>
+        internal const int MAX_HULL_CORNERS = 100;
+
+        /// <summary>
+        /// Makes the mesh for a piece's convex MeshCollider and cooks it right
+        /// away (<see cref="UnityEngine.Physics.BakeMesh"/>), so that Unity
+        /// doesn't have to when the piece appears.
         ///
-        /// The dedup step matters because the visual fragment mesh duplicates
-        /// polygon vertices on each cap (so the cut face carries a flat
-        /// normal independent of the surrounding surface normals) and that
-        /// doubles the input to Unity's convex-hull algorithm, often pushing
-        /// it past the 256-poly ceiling. Stripping the duplicates roughly
-        /// halves the vert count and keeps the hull tidy. Logic mirrors
-        /// <see cref="FractureBurst"/>'s own internal helper but lives here
-        /// so the cache can pre-bake without a forward dependency.
+        /// A piece with more than 100 different corners comes back as it is,
+        /// and nothing is cooked: give it a BoxCollider, as
+        /// <see cref="FractureBurst"/> does.
         /// </summary>
         public static Mesh BuildAndBakeColliderMesh(Mesh source)
         {
-            var srcVerts = source.vertices;
-            Mesh result;
-            if (srcVerts.Length == 0)
+            var result = WithoutDoubleCorners(source);
+            if (result.vertexCount <= MAX_HULL_CORNERS)
             {
-                result = source;
-            }
-            else
-            {
-                const float epsSq = 1e-8f;
-                var unique = new List<Vector3>(srcVerts.Length / 2 + 4);
-                var indexMap = new int[srcVerts.Length];
-                for (int i = 0; i < srcVerts.Length; i++)
-                {
-                    Vector3 p = srcVerts[i];
-                    int found = -1;
-                    for (int j = 0; j < unique.Count; j++)
-                    {
-                        if ((unique[j] - p).sqrMagnitude < epsSq) { found = j; break; }
-                    }
-                    if (found >= 0) indexMap[i] = found;
-                    else
-                    {
-                        indexMap[i] = unique.Count;
-                        unique.Add(p);
-                    }
-                }
-                if (unique.Count == srcVerts.Length)
-                {
-                    result = source;
-                }
-                else
-                {
-                    var srcTris = source.triangles;
-                    var newTris = new int[srcTris.Length];
-                    for (int i = 0; i < srcTris.Length; i++) newTris[i] = indexMap[srcTris[i]];
-                    result = new Mesh { name = source.name + "_Coll" };
-                    if (unique.Count > 65535)
-                        result.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                    result.SetVertices(unique);
-                    result.SetTriangles(newTris, 0);
-                }
-            }
-            // Cook the convex hull collision data NOW, on the pre-bake worker
-            // frame — but only for fragments whose deduped vertex count
-            // stays under the convex-MeshCollider tier threshold. Unity's
-            // convex-hull algorithm caps at 256 output polygons, and an
-            // N-vertex point set produces up to 2N−4 hull triangles, so
-            // anything past N≈130 trips the "Couldn't create a Convex Mesh
-            // ... 256 polygon limit, partial hull will be used" warning.
-            // FractureBurst's runtime tier picks BoxCollider for those
-            // dense fragments anyway, so the cook would just waste a
-            // worker frame on PhysX data nobody reads. The threshold is
-            // duplicated as a const here so FragmentCache doesn't take a
-            // forward dependency on FractureBurst's internals.
-            //
-            // Unity 6000.3 replaced the int-instanceID overload of BakeMesh
-            // with an EntityId overload. Before 6000.2 there is no
-            // GetEntityId(), and in 6000.6 GetInstanceID() is an error.
-            const int BAKE_VERT_LIMIT = 100;
-            if (result.vertexCount <= BAKE_VERT_LIMIT)
-            {
+                // Unity 6000.3 replaced the int-instanceID overload of BakeMesh
+                // with an EntityId overload. Before 6000.2 there is no
+                // GetEntityId(), and in 6000.6 GetInstanceID() is an error.
 #if UNITY_6000_3_OR_NEWER
                 UnityEngine.Physics.BakeMesh(result.GetEntityId(), convex: true);
 #else
                 UnityEngine.Physics.BakeMesh(result.GetInstanceID(), convex: true);
 #endif
             }
+            return result;
+        }
+
+        /// <summary>
+        /// The visible mesh has the corners of each cut twice, so that the cut
+        /// can have a flat normal of its own. For a collision shape that's the
+        /// same corner twice, and twice the work.
+        ///
+        /// Ends at the first corner too many and returns the source: that piece
+        /// takes a BoxCollider, and comparing all of its corners with each
+        /// other took longer than the cut itself.
+        /// </summary>
+        internal static Mesh WithoutDoubleCorners(Mesh source)
+        {
+            var srcVerts = source.vertices;
+            const float epsSq = 1e-8f;
+            var unique = new List<Vector3>(MAX_HULL_CORNERS + 1);
+            var indexMap = new int[srcVerts.Length];
+            for (int i = 0; i < srcVerts.Length; i++)
+            {
+                Vector3 p = srcVerts[i];
+                int found = -1;
+                for (int j = 0; j < unique.Count; j++)
+                {
+                    if ((unique[j] - p).sqrMagnitude < epsSq) { found = j; break; }
+                }
+                if (found >= 0) { indexMap[i] = found; continue; }
+
+                if (unique.Count == MAX_HULL_CORNERS) return source;
+                indexMap[i] = unique.Count;
+                unique.Add(p);
+            }
+            if (unique.Count == srcVerts.Length) return source;   // no doubles (or no corners at all)
+
+            var srcTris = source.triangles;                       // both submeshes in one
+            var newTris = new int[srcTris.Length];
+            for (int i = 0; i < srcTris.Length; i++) newTris[i] = indexMap[srcTris[i]];
+
+            var result = new Mesh { name = source.name + "_Coll" };
+            result.SetVertices(unique);
+            result.SetTriangles(newTris, 0);
             return result;
         }
 
@@ -317,7 +303,7 @@ namespace MeshFracture
                 for (int i = 0; i < fragments.Length; i++)
                 {
                     data.Meshes[i] = fragments[i].Mesh;
-                    data.LocalCentroids[i] = fragments[i].Centroid;
+                    data.LocalCentroids[i] = center + req.MeshRotation * (fragments[i].Centroid - center);
                     // Pre-bake the convex hull collision data on this idle
                     // pre-bake frame instead of paying for it during the
                     // fracture spawn frame. The cooked PhysX shape lives on
@@ -327,6 +313,10 @@ namespace MeshFracture
                 }
 
                 FragmentCache.StoreResult(req.Key, data);
+
+                // RequestPreBake made this copy. If nothing could be cut, it
+                // is the only piece itself.
+                if (data.Meshes[0] != req.SourceMesh) Destroy(req.SourceMesh);
 
                 // Yield between items so multiple pre-bakes don't stack
                 // into one frame even when the queue has built up.
