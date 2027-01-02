@@ -90,7 +90,9 @@ namespace MeshFractureDemo
             list.Add(KenneyDef("Cannon",  "cannon",  scale: 2.0f,
                 interior: new Color(0.18f, 0.18f, 0.20f),     // iron
                 rotation: new Vector3(0f, 90f, 0f)));
-            list.Add(KenneyDef("Rocks",   "rocks-a", scale: 2.6f,
+            // This model is four times as wide as the crate. At 2.6 it came out
+            // 13 units wide and blew up the whole circle (see BuildTargets).
+            list.Add(KenneyDef("Rocks",   "rocks-a", scale: 0.9f,
                 interior: new Color(0.35f, 0.34f, 0.32f)));   // stone
 
             // ── Skinned mesh — kenney animated character ───────────────────
@@ -248,16 +250,13 @@ namespace MeshFractureDemo
             var host = Object.Instantiate(prefab);
             host.name = "Character";
             host.transform.localScale = Vector3.one * 1.3f;
-            // The Kenney AC2 prefab in its authored orientation puts the
-            // character's BACK toward the orbit camera at this demo's
-            // default angle (yaw=30, pitch=20 → camera on +X +Y +Z). Rotate
-            // 180° around Y so the FRONT faces the default camera position
-            // — the user sees a face, not a back of head, on first load. The
-            // sprite cards (built via SpriteCharacterTarget) keep their bake
-            // CaptureRotation=identity for the same reason; both the live
-            // mesh and the baked sprite end up showing the same canonical
+            // As it was made, the character looks along +Z, and that's where the
+            // camera starts (yaw=-30, pitch=20 → on -X +Y +Z): one sees a face on
+            // first load, not the back of a head. The sprite cards (built via
+            // SpriteCharacterTarget) keep their bake CaptureRotation=identity for
+            // the same reason; the live mesh and the baked sprites show the same
             // front view.
-            host.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            host.transform.rotation = Quaternion.identity;
 
             var skin = Resources.Load<Texture2D>("Models/Skins/skaterMaleA");
             ApplyCharacterSkin(host, skin);

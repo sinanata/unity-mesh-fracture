@@ -50,22 +50,20 @@ namespace MeshFractureDemo
         const float PEDESTAL_HEIGHT   = 0.4f;
         const float PEDESTAL_PADDING  = 0.4f;   // total overhang (0.2u each side past the model footprint)
         const float MIN_PEDESTAL_SIZE = 1.0f;
-        const float CAMERA_DISTANCE   = 11f;
+        const float START_ROOM        = 15f;    // the camera starts this far outside the circle: everything is in the picture
         const float CAMERA_HEIGHT     = 5.5f;
         const float CAMERA_FOV        = 45f;
 
         // Zoom feel — wheel + pinch write to a TARGET distance and an Update
-        // pass eases the live distance toward it via SmoothDamp. Sensitivities
-        // are tuned so a single Windows wheel-notch covers most of the zoom
-        // range (with smoothing easing the camera there) and a comfortable
-        // pinch on a phone covers it in 1–2 thumb sweeps.
-        const float WHEEL_SENSITIVITY     = 12f;       // distance units per normalized scroll unit
-        const float WHEEL_NORMALIZE_DIV   = 100f;      // raw → normalized (Windows wheel ≈ 120/notch)
-        const float WHEEL_NORMALIZE_CLAMP = 3f;        // saturate huge scroll spikes (some browsers fire 100s)
+        // pass eases the live distance toward it via SmoothDamp. A few notches
+        // of the wheel cover the zoom range, and so does a comfortable pinch
+        // on a phone in 1–2 thumb sweeps.
+        const float WHEEL_STEP            = 2f;        // distance units per notch
+        const float WHEEL_LIMIT           = 3f;        // most notches that one frame counts
         const float PINCH_SENSITIVITY     = 1f / 8f;   // distance units per buffer-pixel of pinch delta
         const float ZOOM_SMOOTH_TIME      = 0.12f;
         const float MIN_ZOOM              = 5f;
-        const float MAX_ZOOM              = 24f;
+        const float ZOOM_ROOM             = 25f;       // the camera can go this far outside the circle
 
         // ── State ──────────────────────────────────────────────────────────
         Camera _camera;
@@ -76,11 +74,12 @@ namespace MeshFractureDemo
         // Camera control state — orbital pivot driven by drag (mouse or
         // touch) and pinch/wheel zoom. Plain MonoBehaviour, no Cinemachine
         // dependency to keep the demo project as small as the README claims.
-        float _orbitYaw   = 30f;   // around Y
+        float _orbitYaw   = -30f;  // around Y: the character stands in front
         float _orbitPitch = 20f;   // around X (looking down)
         float _orbitDistance;      // current (smoothed) camera distance
         float _targetOrbitDistance;// destination distance written by zoom input
         float _orbitDistanceVelocity; // SmoothDamp scratch
+        float _maxZoom;            // set once the circle is built
 
         // Unified tap-vs-drag for the primary pointer. On touch devices the
         // "right-button to orbit" pattern doesn't work — there's only one
@@ -204,10 +203,8 @@ namespace MeshFractureDemo
 
             // Pivot the camera at world origin so the orbit math is trivial:
             // distance + yaw + pitch determine position; LookAt handles rotation.
+            // The distance depends on the circle, so BuildTargets sets it.
             _cameraPivot = camGO.transform;
-            _orbitDistance       = CAMERA_DISTANCE;
-            _targetOrbitDistance = CAMERA_DISTANCE;
-            ApplyCameraOrbit();
         }
 
         void BuildTargets()
@@ -298,6 +295,12 @@ namespace MeshFractureDemo
             // Sized + positioned from the dynamic radius so it stays close
             // enough regardless of how big the targets ended up.
             BuildShowcaseWall(radius);
+
+            // The camera starts outside the circle. A fixed distance would put it
+            // in the middle as soon as one wide object makes the circle grow.
+            _orbitDistance = _targetOrbitDistance = radius + START_ROOM;
+            _maxZoom = radius + ZOOM_ROOM;
+            ApplyCameraOrbit();
         }
 
         void BuildShowcaseWall(float circleRadius)
@@ -508,7 +511,7 @@ namespace MeshFractureDemo
                 float deltaPx = dist - _lastPinchDist;
                 _targetOrbitDistance = Mathf.Clamp(
                     _targetOrbitDistance - deltaPx * PINCH_SENSITIVITY,
-                    MIN_ZOOM, MAX_ZOOM);
+                    MIN_ZOOM, _maxZoom);
                 _lastPinchDist = dist;
             }
             else
@@ -521,26 +524,15 @@ namespace MeshFractureDemo
         {
             var mouse = Mouse.current;
             if (mouse == null) return;
-            // InputSystem reports raw scroll units, and the magnitude varies
-            // wildly across platforms:
-            //   - Windows mouse wheel: ~120 per notch (WM_MOUSEWHEEL convention)
-            //   - macOS / trackpad / WebGL smooth-scroll: ~1–10 per event
-            //   - Some browsers fire huge spikes (300+) on momentum scroll
-            // The legacy "/120f" normalization made trackpads feel dead because
-            // a 5-unit smooth scroll became 0.04 effective input. Instead,
-            // divide by a smaller constant so smooth scrolls register, then
-            // clamp the result so a single Windows notch (~1.2 normalized) or
-            // a momentum spike both saturate at WHEEL_NORMALIZE_CLAMP. With
-            // WHEEL_SENSITIVITY=12, a saturated tick = 36 distance units —
-            // more than the entire 19-unit zoom range, so smoothing decides
-            // how fast the camera arrives, not the input does.
-            float raw = mouse.scroll.ReadValue().y;
-            if (Mathf.Abs(raw) < 0.001f) return;
-            float scroll = Mathf.Clamp(raw / WHEEL_NORMALIZE_DIV,
-                -WHEEL_NORMALIZE_CLAMP, WHEEL_NORMALIZE_CLAMP);
+            // One notch is 1 on every platform. That's the Input System's default
+            // (InputSettings.scrollDeltaBehavior); it used to be 120 on Windows.
+            // A trackpad sends parts of a notch in every frame, and some browsers
+            // a whole swipe at once, which is why there's a limit.
+            float notches = Mathf.Clamp(mouse.scroll.ReadValue().y, -WHEEL_LIMIT, WHEEL_LIMIT);
+            if (Mathf.Abs(notches) < 0.001f) return;
             _targetOrbitDistance = Mathf.Clamp(
-                _targetOrbitDistance - scroll * WHEEL_SENSITIVITY,
-                MIN_ZOOM, MAX_ZOOM);
+                _targetOrbitDistance - notches * WHEEL_STEP,
+                MIN_ZOOM, _maxZoom);
         }
 
         DemoTarget TryResolveTargetAt(Vector2 screenPos)
@@ -715,8 +707,24 @@ namespace MeshFractureDemo
         {
             var renderers = go.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return new Bounds(go.transform.position, Vector3.one);
-            var b = renderers[0].bounds;
-            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            var b = BoundsOf(renderers[0]);
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(BoundsOf(renderers[i]));
+            return b;
+        }
+
+        // The bounds of a skinned renderer leave room for its animations. The
+        // character stands still here, and with that room under its feet it would
+        // hover above the pedestal. So its mesh counts.
+        static Bounds BoundsOf(Renderer r)
+        {
+            if (!(r is SkinnedMeshRenderer skin) || skin.sharedMesh == null) return r.bounds;
+            Bounds mesh = skin.sharedMesh.bounds;
+            var b = new Bounds(skin.transform.TransformPoint(mesh.center), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f);
+                b.Encapsulate(skin.transform.TransformPoint(mesh.center + Vector3.Scale(mesh.extents, corner)));
+            }
             return b;
         }
 

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **The demo starts with everything in the picture.** The rocks were 13 units wide, and the circle grows with its widest object. So the camera stood in the middle of it and saw three small things far away, and everything stood beyond the edge of the floor. The rocks are as big as the rest now, and the camera starts outside the circle, however big that gets. The character stands in front, looks at you, and no longer hovers above its pedestal.
+- **The mouse wheel zooms in the demo.** One notch moved the camera by a hundredth of what it should. The Input System counts a notch as 1 these days, on every platform; on Windows it used to be 120.
+
 ## [0.2.0] — 2027-01-02
 
 ### Added
